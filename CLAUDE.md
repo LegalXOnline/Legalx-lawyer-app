@@ -1,0 +1,67 @@
+# CLAUDE.md — Legalx-lawyer-app  (NEW native lawyer Android app)
+
+github.com/LegalXOnline/Legalx-lawyer-app. **No app code yet** — this file and a
+placeholder README are the only contents. This repo will hold the **native
+lawyer Android app**.
+
+---
+
+## What we are building
+
+A **native lawyer app** (Android first), the lawyer-side counterpart to the
+client app in `android-ios`.
+
+- **Stack:** Expo — **same as `android-ios`** (Expo SDK 57, React Native 0.86,
+  expo-router, `react-native-agora` native calls). Mirror its project shape.
+- **Reuse, don't reinvent:** port `android-ios`'s **Agora call-service module**
+  and its `services/` network pattern rather than writing parallel versions.
+  Keep screens free of `fetch`; all network goes through `services/` with the
+  Bearer token.
+- **Lawyer role only.** Accounts that are not lawyers get a notice, not a
+  dashboard (mirror of how `android-ios` shows `PortalNoticeScreen` to
+  non-clients).
+- **Auth:** Supabase sign-in → send the token as **Bearer** to the backend.
+- **Theme:** **dark** — black `#0F1115` / charcoal `#1F232B` / gold `#D4AF37`
+  (NOT the client app's light cream/gold).
+- **ONE backend** (`legalX-backend`) serves everything — the same endpoints the
+  web lawyer PWA uses (`/api/lawyers/*`, `/api/consultations/*`,
+  `/api/upload/*`, `/api/notifications/*`). No new backend for this app.
+
+The web lawyer PWA in `legalx-web-live` (`app/lawyer-dashboard`) keeps working;
+this native app is an additional lawyer surface, not a replacement.
+
+## Non-negotiable rules (shared platform rules)
+
+- **No business logic in the app.** Money is decided by the server; the app only
+  displays server numbers (per-minute rate, earnings, payouts). 1 LX coin = ₹1.
+- **No direct Supabase table access** — `supabase-js` for auth only; all data
+  through the backend API.
+- **Nothing is a fixture** — honest empty states, never invented rows.
+- Comments say WHY; small functions; no secrets in code; no `console.log` with
+  PII. Reuse existing components/services/helpers.
+- **Bar Council of India:** no advertising/soliciting framing, no "best lawyer"
+  ranking, no outcome guarantees in copy.
+- **Indian context:** INR, Indian phone formats, DPDP Act 2023.
+
+## Ask Prince before
+
+Adding a paid service, changing a price/money rule, deleting data, changing
+auth, or anything irreversible. One feature at a time:
+plan → implement → typecheck → test → commit. Feature branch; never push `main`
+without his OK.
+
+---
+
+## Repo → commit rules (never mix repos; each change in its own repo)
+
+- Backend changes → `legalX-backend`
+- Client app changes → `android-ios`
+- Website / admin / lawyer PWA changes → `legalx-web-live`
+- New native lawyer Android app → **`Legalx-lawyer-app`** (this repo)
+
+## Status
+
+Empty scaffold. Next: bootstrap an Expo project matching `android-ios`'s
+structure (`src/app` routes, `src/features`, `src/services`, `src/shared`,
+`src/theme`), port the Agora call service, wire Bearer auth, build the
+lawyer-only shell. No code committed yet.
