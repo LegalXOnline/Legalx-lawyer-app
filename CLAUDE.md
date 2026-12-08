@@ -61,7 +61,17 @@ without his OK.
 
 ## Status
 
-Empty scaffold. Next: bootstrap an Expo project matching `android-ios`'s
-structure (`src/app` routes, `src/features`, `src/services`, `src/shared`,
-`src/theme`), port the Agora call service, wire Bearer auth, build the
-lawyer-only shell. No code committed yet.
+**Phase L0 done (branch `feat/L0-lawyer-app-setup`):** Expo SDK 57 app
+scaffolded mirroring `android-ios` — dark theme, Bearer auth (login, signup via
+email OTP, forgot-password), lawyer-only role gate, and all five tabs (Home,
+Consultations, Documents, Earnings, Profile) wired to the real backend with
+honest empty states. Ported `services/` pattern, call-service module,
+`withAbiFilters` and metro config. Optional biometric app lock. EAS profiles
+set; Supabase env kept out of git (see `docs/EAS_SETUP.md`). `tsc` and ESLint
+clean; Metro bundles. See `docs/PWA_PARITY.md` for the parity checklist.
+
+**Not yet built (follow-up phases):** the live consultation call/chat room
+(reuses `android-ios`'s Agora engine), native onboarding/verification (web-only
+for now), deliverable upload (no backend route yet — PWA bug B1), and the
+in-app notifications feed screen. The preview APK build needs an expo.dev login
+(`docs/EAS_SETUP.md`).
