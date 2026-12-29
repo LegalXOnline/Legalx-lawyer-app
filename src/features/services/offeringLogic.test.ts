@@ -47,6 +47,15 @@ test('anything that is not a plain amount is refused', () => {
   }
 });
 
+test('a comma is read only as a thousands separator, never as a decimal point', () => {
+  assert.equal(parseRupeesToPaise('1,23,456'), 12345600);
+  assert.equal(parseRupeesToPaise('12,500.75'), 1250075);
+  // "99,50" read as 9950 would price the service a hundred times too high.
+  for (const bad of ['99,50', '99,5', ',500', '500,', '1,,500']) {
+    assert.equal(parseRupeesToPaise(bad), null, bad);
+  }
+});
+
 test('days are whole numbers only', () => {
   assert.equal(parseDays(' 7 '), 7);
   for (const bad of ['', '2.5', '-1', 'a']) assert.equal(parseDays(bad), null, bad);

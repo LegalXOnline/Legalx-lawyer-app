@@ -40,12 +40,17 @@ export function OrdersScreen() {
   const [tab, setTab] = useState<OrderTab>('new');
   const [limit, setLimit] = useState(PAGE_SIZE);
 
+  // Titles come from the offering list; fetch it again if it never arrived.
+  const reload = useCallback(() => {
+    if (!offerings.getSnapshot().data) void offerings.load();
+    return orders.load();
+  }, [orders, offerings]);
   useFocusEffect(
     useCallback(() => {
-      void orders.load();
-    }, [orders]),
+      void reload();
+    }, [reload]),
   );
-  const { refreshing, onRefresh } = usePullToRefresh(orders.load);
+  const { refreshing, onRefresh } = usePullToRefresh(reload);
 
   const all = snapshot.data ?? [];
   const counts = countByTab(all);
@@ -68,7 +73,7 @@ export function OrdersScreen() {
       <EmptyState icon="document" title="Nothing here" message={ORDER_TABS.find((t) => t.key === tab)?.empty} />
     );
   } else if (snapshot.error) {
-    empty = <LoadFailure error={snapshot.error} what="your orders" onRetry={() => void orders.load()} />;
+    empty = <LoadFailure error={snapshot.error} what="your orders" onRetry={() => void reload()} />;
   }
 
   return (

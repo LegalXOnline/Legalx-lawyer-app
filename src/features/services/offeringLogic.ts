@@ -16,11 +16,15 @@ export interface FieldErrors {
   days?: string;
 }
 
-/** "1,499.50" → 149950, read digit by digit so no float rounding creeps in. */
+/**
+ * "1,499.50" → 149950, read digit by digit so no float rounding creeps in. A
+ * comma counts only as a thousands separator (the last group has three digits),
+ * so "99,50" is refused rather than read as ₹9,950.
+ */
 export function parseRupeesToPaise(input: string): number | null {
-  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(input.trim().replace(/,/g, ''));
+  const match = /^(\d+|\d{1,3}(?:,\d{2,3})*,\d{3})(?:\.(\d{1,2}))?$/.exec(input.trim());
   if (!match) return null;
-  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  const paise = Number(match[1].replace(/,/g, '')) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return Number.isSafeInteger(paise) ? paise : null;
 }
 

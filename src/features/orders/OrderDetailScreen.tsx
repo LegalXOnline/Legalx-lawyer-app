@@ -134,8 +134,10 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
             {countdown?.expired ? countdown.label : countdown?.label ? `Accept within: ${countdown.label}` : 'Accept this order?'}
           </Text>
           <Text style={styles.body}>
-            If it is not accepted in time, the order is cancelled and the client is refunded. Declining is not available
-            yet.
+            {countdown?.expired
+              ? 'It can now be cancelled and refunded at any moment.'
+              : 'If it is not accepted in time, the order is cancelled and the client is refunded.'}{' '}
+            Declining is not available yet.
           </Text>
           {confirmingAccept ? (
             <View style={styles.actions}>
