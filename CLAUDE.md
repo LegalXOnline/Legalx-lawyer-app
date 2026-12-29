@@ -74,7 +74,12 @@ clean; Metro bundles. See `docs/PWA_PARITY.md` for the parity checklist.
 (list, detail, accept, start) and the lawyer's document services, with a
 new-order badge. `npm test` covers the pure rules and the API client.
 
-**Not yet built (follow-up phases):** deliver/upload, order chat and calls,
-revision and add-on quotes; earnings/payouts work; the live consultation room;
-native onboarding (web only); the notifications feed. See
+**S4 done (branch `feat/S4-order-room`):** the order room per
+`legalX-backend/docs/API_ORDER_ROOM.md` (chat, files, voice, add-on quotes,
+filing details, delivery, revisions), decline and open offers, orders needing
+action on Home, the notifications list and push routing. Rules live in
+`src/features/room/*.ts` (no React, tested); screens only draw them.
+
+**Not yet built (follow-up phases):** earnings/payouts work; the live
+consultation room; native onboarding (web only). See
 `docs/PWA_PARITY.md` for the API gaps.

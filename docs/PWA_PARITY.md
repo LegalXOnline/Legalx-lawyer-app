@@ -23,6 +23,7 @@ needed for parity except where §3 lists a gap.
 | Role gate — only `role==='lawyer'` enters; others bounced to login | `lawyer-dashboard/layout.tsx:45` via `apiGetMe()` | `GET /api/auth/me` | `AuthGate` mirrors `android-ios`: non-lawyer → a Portal-notice screen ("use the client app / web admin"). Lawyer-only shell. |
 | Online/offline toggle (advocate availability intent) | `layout.tsx:69` `handleToggleOnline` | `PATCH /api/lawyers/me/status` `{isOnline}` → `{heartbeatIntervalMs}` | Toggle in Home header / Profile. Body key **must** be `isOnline`. |
 | Availability heartbeat (renews the lease while portal open) | `layout.tsx:105` `beat()` | `POST /api/lawyers/me/heartbeat` → `{renewed, heartbeatIntervalMs}` | Foreground interval while online; server owns cadence; `renewed:false` ⇒ flip to offline. Pair with the Android call foreground service for background calls. |
+| Opening with no connection | — | — | **Done** (S4). The app opens on the last confirmed profile and checks again later; only a 401 or 403 from the server signs out. |
 | Session-expiry handling (redirect to login on 401) | `layout.tsx:90` `SESSION_EXPIRED_EVENT` | — | Supabase auto-refresh + `AuthProvider.onAuthStateChange('SIGNED_OUT')` already clears the user (reuse `android-ios`). |
 | Verification gate (pending / rejected lawyers can't use the dashboard) | `lawyer-dashboard/page.tsx:91` | `LawyerMe.verification_status` from `GET /api/lawyers/me` | A gate screen for `pending_verification` / `rejected` / incomplete onboarding, pointing to the **web** onboarding (see §7). |
 | Incoming call ring (real-time) | `components/consultation/IncomingCallListener.tsx` (SSE) | `GET /api/notifications/stream` (SSE), `GET /api/consultations/incoming` | **Native uses push, not SSE:** FCM/APNs via Expo on the `calls` channel (MAX importance, sound). Reuse `android-ios/src/services/push.service.ts`. Deep-link the tap into the consultation room. |
@@ -62,11 +63,12 @@ PWA: `app/lawyer-dashboard/consultations/page.tsx`
 | Mark complete (+ post-call note) | `PATCH /api/consultations/:id/complete` `{postCallNote}` | Complete action with a note field. |
 | Refresh on focus | — | `useFocusEffect`. |
 
-## 3. Documents  →  **Documents tab**  (L1 + L4, 2026-12-29)
+## 3. Documents  →  **Documents tab**  (L1 + L4 + S4, 2026-12-29)
 
 PWA: `app/lawyer-dashboard/documents/*` and `document-services` (W1a). API map:
 `legalx-web-live/docs/W1A_API_MAP.md`. The old `/api/applications/lawyer` queue
-is gone from the app: the map says not to use it for document orders.
+is gone from the app: the map says not to use it for document orders. Everything
+inside one order follows `legalX-backend/docs/API_ORDER_ROOM.md`.
 
 | PWA behaviour | Backend endpoint | Native status |
 |---|---|---|
@@ -74,29 +76,36 @@ is gone from the app: the map says not to use it for document orders.
 | Order detail: price, client, notes, accept countdown | `GET /api/orders/:id` | **Done.** Client first name only. Countdown from `acceptDeadline`. |
 | Accept | `POST /api/orders/:id/accept` | **Done,** with an in-screen confirmation. |
 | Start work | `POST /api/orders/:id/start` | **Done.** |
-| New-order count | from `GET /api/orders` | **Done.** Badge on the Home tab and a Home card. Refreshed on focus, on return to the app and on a foreground push. |
+| Decline with a reason | `POST /api/orders/:id/decline` | **Done.** 3–500 characters; says whether the order was offered on or refunded. |
+| Open offers | `GET /api/orders/open-offers`, `POST …/accept-offer` | **Done.** `/offers`, from Home and the New tab. Shows what the client paid and, separately, the lawyer's own listed price. |
+| Orders needing action | `GET /api/orders` + `GET /api/notifications` | **Done.** Home card and tab badge: answer, revision, unread message, start. The order list carries no revision or unread flag, so those two come from the latest 100 notifications. |
 | Services: list, set up, edit, switch on/off | `GET /api/lawyers/me/document-offerings`, `PUT …/:slug` | **Done.** Price typed in rupees; the server enforces the ₹99 minimum and 1–60 days, and its message is shown. |
-| Deliver the document | `POST /api/orders/:id/deliver` | **Not yet** (Session 4). The app says to use the website. |
-| Delivered files | `GET /api/orders/:id/deliverables` | **Not yet** (Session 4). |
-| Timeline and revision note | `GET /api/orders/:id` → `timeline` | **Not yet** (Session 4). A revision shows a pointer to the website. |
-| Chat, calls, add-on quotes | order room routes | **Not yet** (Session 4). |
+| Order room | `GET …/room` | **Done.** Buttons follow the server's `actions`; polled every 25 s while open. |
+| Chat, files, read state | `GET/POST …/messages`, `…/messages/read`, `…/attachment` | **Done.** 5 s polling with 10/20/40 s back-off, older pages, resend with the same `clientMessageId`, upload progress, masking warning. |
+| Client files | `GET …/files` | **Done.** Files the client sent in the chat; links fetched fresh on tap. |
+| Voice call | `POST …/call/token`, `GET …/call`, `POST …/call/:callId/end` | **Built, needs a real phone.** Start, answer, decline, countdown to the free limit, token renewal a minute early (also from Agora's own events in the background). |
+| Add-on quote | `GET/POST …/addons`, `…/withdraw` | **Done.** The minimum is the server's, shown from its refusal. |
+| Filing details | `GET/PUT …/filing-details` | **Done.** Free-form name and value rows: the contract fixes no field list. Read only when opened. |
+| Deliver the document | `POST …/deliver` | **Done.** PDF/JPG/PNG up to 15 MB, progress, retry. After a lost answer the order's status is checked first, so a file is never delivered twice. |
+| Delivered files | `GET …/deliverables` | **Done.** On the deliver screen. |
+| Revision reply | `POST …/revision-reply` | **Done.** "The document is correct" or "still working on it", chosen deliberately; an admin-ordered revision only offers delivery. |
+| Timeline | `GET /api/orders/:id` → `timeline` | **Done.** |
 
 **Gaps found against the API (backend not changed):**
 
-- No **decline** route. The app says so; an unaccepted order is cancelled and
-  refunded by the backend's scheduled job (or cancelled by the client).
-- No listed route for **files the client uploaded**; the order carries only
-  `customerNotes`. (The unlisted order-room chat can hold attachments.)
+- `GET /api/orders` has **no paging** (first 100 only), no client name, and no
+  revision, unread or review flag, so Home has to read the notification feed. A
+  revision older than the latest 100 notifications is not shown as an alert; the
+  order itself still shows it.
+- `POST …/deliver` takes **no request id**. The app works around a lost answer
+  (see above); two phones delivering at once are guarded only by the status.
+- No **field list for filing details** per service. The app suggests common names
+  and saves whatever the lawyer types.
 - No **delivery due date**: only `acceptDeadline`.
-- `accept` does not check `acceptDeadline`, so an expired order can still be
-  accepted until it is cancelled.
-- `GET /api/orders` has **no paging** (first 100 only) and no client name.
-- `counterpartyName` is the full name; the app shows the first word.
-- `PUT …/document-offerings/:slug` returns no `title` / `govtDutyNote`, unlike
-  the map's "`{ offering }`" suggests (the web page replaces the card with it, so
-  its title probably disappears after a save).
-- No `clientRequestId` on lawyer routes; accept/start are guarded by status and
-  PUT sets absolute values.
+- `counterpartyName` is the full name; the app shows the first word. The room and
+  the call do not carry a name, so those screens say "Client".
+- `POST …/request-input` is documented but was not asked for; the app has no
+  button for it.
 
 ## 4. Payouts / Earnings  →  **Earnings tab**
 
@@ -130,8 +139,9 @@ PWA: `app/lawyer-dashboard/notifications/page.tsx` (`NotificationsFeed`) +
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Notifications feed (paged, unread count) | `GET /api/notifications?page&pageSize` → `{notifications,total,unread}` | A notifications screen (header bell or a Profile sub-screen). |
-| Mark one / all read | `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` | Tap-to-read + "mark all". |
+| Notifications feed (unread count) | `GET /api/notifications?page&pageSize` → `{notifications,total,unread}` | **Done** (S4). Bell on Home; latest 100. |
+| Mark one / all read | `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` | **Done** (S4). Tap to read, and "Mark all read". Opening a chat reads its row. |
+| Tap opens the right screen | `data` `{orderId, event, screen}`; `link` for older rows | **Done** (S4), for the list and for pushes, including one that starts the app. Unknown screens open the order. A foreground `call_incoming` opens the call screen if it is still ringing. |
 | **Push subscription** | PWA: `GET /api/notifications/push/key` (VAPID) + `POST /subscribe` + `POST /unsubscribe` | **Native differs:** Expo push token via FCM/APNs → `POST /api/notifications/device/register` `{token,platform,deviceName}` and `POST /api/notifications/device/unregister` `{token}`. Reuse `android-ios/src/services/push.service.ts`. No VAPID on device. |
 
 ## 7. Lawyer onboarding  →  **web only (for now)**
@@ -168,7 +178,7 @@ tabs link to it, and the port reuses `android-ios` wholesale).
 ## PWA bugs noticed (reported, NOT fixed — these live in `legalx-web-live`)
 
 - **B1 — Documents "Upload Deliverable" was a stub.** Fixed on the website by
-  W1a (`POST /api/orders/:id/deliver`); native upload is Session 4.
+  W1a (`POST /api/orders/:id/deliver`); native upload was added in S4.
 - **B2 — Payouts "Monthly Statement (PDF)" button does nothing.**
   `app/lawyer-dashboard/payouts/page.tsx:72` has no `onClick` — dead control.
 - **B3 — Duplicate / stale Agora-token helper.**
@@ -187,3 +197,21 @@ tabs link to it, and the port reuses `android-ios` wholesale).
 
 > These are tracked here for visibility. Fixing them is **not** part of L0 and,
 > per repo rules, would land in `legalx-web-live` / `legalX-backend`, not here.
+
+---
+
+## Needs a real phone (S4)
+
+None of this can be proved by tests or an export:
+
+- Calls: audio both ways, earpiece and speaker, mute, the microphone prompt, and a
+  call to and from the website.
+- A call left in the background or with the screen off for over three minutes:
+  the token must be renewed and the ongoing-call notification must stay.
+- The call ending at the free limit, and after losing the network for a while.
+- Pushes: ring, chat and order taps with the app open, in the background and
+  closed; the ring when the phone is locked.
+- Picking and sending files from Files, Drive and the gallery, a 15 MB upload on
+  mobile data, and opening received files.
+- The keyboard over the chat box and the longer forms.
+- Opening the app in flight mode, both soon after and over an hour after last use.
