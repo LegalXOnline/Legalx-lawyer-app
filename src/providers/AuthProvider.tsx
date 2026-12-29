@@ -28,6 +28,7 @@ const Ctx = createContext<AuthState | null>(null);
 
 /** How long the splash waits for the server before opening on the last profile. */
 const RESTORE_WAIT_MS = 3_000;
+const RECHECK_MS = 60_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -77,12 +78,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [refresh]);
 
-  // A profile opened without the server is checked again when the app returns.
+  // A profile opened without the server is checked again once there is a
+  // connection: when the app returns, and every minute until it succeeds.
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'active' && !verified.current && (user || unreachable)) void refresh();
-    });
-    return () => sub.remove();
+    if (!user && !unreachable) return;
+    const recheck = () => {
+      if (AppState.currentState === 'active' && !verified.current) void refresh();
+    };
+    const sub = AppState.addEventListener('change', recheck);
+    const timer = setInterval(recheck, RECHECK_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, [user, unreachable, refresh]);
 
   // Register for push once there is a session. Silent on failure — push is an
