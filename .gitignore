@@ -46,3 +46,12 @@ example
 
 # local Gradle cache inside the native module
 .gradle/
+
+# Firebase. The app's config file and, above all, the service account key.
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Native build output of the local modules
+modules/*/android/build/

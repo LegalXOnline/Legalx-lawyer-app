@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release builds drop resources no code refers to. The ring is looked up by
+     name (push channel) and through this module, so it is kept here. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@raw/incoming_call" />

@@ -6,9 +6,9 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * Starts and stops the call foreground service from JavaScript.
+ * Starts and stops the call foreground service, and the ring, from JavaScript.
  *
- * Both functions are safe to call twice: the call screen starts the service on
+ * All of them are safe to call twice: the call screen starts the service on
  * join and stops it on teardown, and teardown can run from either the hang-up
  * button or the unmount that follows it.
  */
@@ -33,6 +33,21 @@ class CallServiceModule : Module() {
       val context = appContext.reactContext ?: return@Function false
       context.stopService(Intent(context, CallForegroundService::class.java))
       true
+    }
+
+    Function("startRinging") { longestSeconds: Int ->
+      val context = appContext.reactContext ?: return@Function false
+      Ringer.start(context, longestSeconds)
+      true
+    }
+
+    Function("stopRinging") {
+      Ringer.stop()
+      true
+    }
+
+    OnDestroy {
+      Ringer.stop()
     }
   }
 }

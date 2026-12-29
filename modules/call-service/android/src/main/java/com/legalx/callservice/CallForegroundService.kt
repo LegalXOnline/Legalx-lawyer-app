@@ -87,7 +87,7 @@ class CallForegroundService : Service() {
     }
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle(if (video) "Video consultation in progress" else "Voice consultation in progress")
+      .setContentTitle(if (video) "Video call in progress" else "Voice call in progress")
       .setContentText("Tap to return to the call.")
       .setSmallIcon(applicationInfo.icon)
       .setPriority(NotificationCompat.PRIORITY_LOW)
