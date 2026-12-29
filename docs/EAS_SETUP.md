@@ -8,13 +8,13 @@ must be provided as EAS environment variables.
 ## 1. Log in (you do this — never paste a token in chat)
 
 ```powershell
-npx eas login
+npx eas-cli@latest login
 ```
 
 (or set `EXPO_TOKEN` in your own shell). Then link/create the EAS project:
 
 ```powershell
-npx eas init
+npx eas-cli@latest init
 ```
 
 This writes `extra.eas.projectId` into `app.json`. Commit that change.
@@ -26,8 +26,8 @@ The values are the publishable Supabase URL + anon key — the same ones in
 bundle but are kept out of git. Create them for each environment you build:
 
 ```powershell
-npx eas env:create --environment preview --name EXPO_PUBLIC_SUPABASE_URL --value "<supabase url>" --visibility plaintext --type string
-npx eas env:create --environment preview --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "<anon key>" --visibility plaintext --type string
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_SUPABASE_URL --value "<supabase url>" --visibility plaintext --type string
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "<anon key>" --visibility plaintext --type string
 ```
 
 Repeat with `--environment development` and `--environment production` as needed.
@@ -36,7 +36,7 @@ Repeat with `--environment development` and `--environment production` as needed
 ## 3. Build the preview APK
 
 ```powershell
-npx eas build --platform android --profile preview
+npx eas-cli@latest build --platform android --profile preview
 ```
 
 EAS prints a build URL and, when it finishes, an installable `.apk` link. The
