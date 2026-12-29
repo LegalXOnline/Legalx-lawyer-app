@@ -9,6 +9,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
+import { NotificationRouter } from '@features/notifications/NotificationRouter';
 import { AuthGate } from '@providers/AuthGate';
 import { Providers } from '@providers/index';
 import { LX } from '@theme';
@@ -32,11 +33,18 @@ export default function RootLayout() {
         >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="(auth)" />
-          <Stack.Screen name="orders/[id]" />
+          <Stack.Screen name="orders/[id]/index" />
+          {/* A swipe back would drop a call, an upload or an unsaved form. */}
+          <Stack.Screen name="orders/[id]/call" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="orders/[id]/deliver" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="orders/[id]/filing" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="offers" />
+          <Stack.Screen name="notifications" />
           <Stack.Screen name="services/index" />
           <Stack.Screen name="services/[slug]" />
           <Stack.Screen name="+not-found" />
         </Stack>
+        <NotificationRouter />
       </AuthGate>
     </Providers>
   );
