@@ -49,7 +49,7 @@ test('counts and filtering follow the tabs and keep server order', () => {
 });
 
 test('only accept and start are offered in this build', () => {
-  assert.deepEqual(lawyerActions('new'), ['accept']);
+  assert.deepEqual(lawyerActions('new'), ['accept', 'decline']);
   assert.deepEqual(lawyerActions('accepted'), ['start']);
   for (const s of ['in_progress', 'awaiting_client', 'delivered', 'completed', 'cancelled', 'refunded']) {
     assert.deepEqual(lawyerActions(s), []);

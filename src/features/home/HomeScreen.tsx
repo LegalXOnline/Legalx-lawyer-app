@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
 
 import { Screen } from '@shared/components/layout/Screen';
 import { Card } from '@shared/components/primitives/Card';
+import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { StatCard } from '@shared/components/primitives/StatCard';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Toggle } from '@shared/components/primitives/Toggle';
@@ -14,14 +16,18 @@ import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { useAuth } from '@providers/AuthProvider';
 import { useLawyer } from '@providers/LawyerProvider';
 import { useWork } from '@providers/WorkProvider';
-import { countByTab } from '@features/orders/orderLogic';
+import { ALERT_TEXT, orderAlerts } from '@features/orders/alerts';
+import { acceptCountdown, serviceTitle } from '@features/orders/orderLogic';
 import { getLawyerStats } from '@services/lawyer.service';
 import type { LawyerStats } from '@services/lawyer.service';
 import { getPortalConsultations } from '@services/consultations.service';
 import type { PortalConsultation } from '@services/consultations.service';
 import { greeting, rupees } from '@shared/format';
-import { useResource } from '@shared/hooks/useResource';
+import { useNow, useResource } from '@shared/hooks/useResource';
 import { LX, Spacing, Typography } from '@theme';
+
+/** The rest are one tap away in the Documents tab. */
+const MAX_ALERTS = 5;
 
 const WEBSITE_ONBOARDING = 'https://legalxonline.com/onboarding/lawyer';
 
@@ -29,9 +35,13 @@ export function HomeScreen() {
   const { user } = useAuth();
   const { me, loading: meLoading, isOnline, toggleOnline, refresh: refreshMe } = useLawyer();
   const router = useRouter();
-  const { orders } = useWork();
+  const { orders, offers, offerings, feed } = useWork();
   const orderSnapshot = useResource(orders);
-  const waiting = orderSnapshot.data ? countByTab(orderSnapshot.data).new : null;
+  const openOffers = useResource(offers).data?.length ?? 0;
+  const catalogue = useResource(offerings).data;
+  const notifications = useResource(feed).data;
+  const alerts = orderSnapshot.data ? orderAlerts(orderSnapshot.data, notifications?.notifications ?? []) : null;
+  const now = useNow();
 
   const [stats, setStats] = useState<LawyerStats | null>(null);
   const [calls, setCalls] = useState<PortalConsultation[]>([]);
@@ -43,11 +53,13 @@ export function HomeScreen() {
   const load = useCallback(async () => {
     // The order count loads beside the rest, not ahead of it.
     void orders.load();
+    void offers.load();
+    void feed.load();
     const [st, cs] = await Promise.all([getLawyerStats(), getPortalConsultations('upcoming')]);
     setStats(st);
     setCalls(cs.slice(0, 6));
     setLoading(false);
-  }, [orders]);
+  }, [orders, offers, feed]);
 
   useFocusEffect(
     useCallback(() => {
@@ -112,6 +124,15 @@ export function HomeScreen() {
       onRefresh={onRefresh}
       headerRight={
         <View style={styles.online}>
+          <Pressable
+            onPress={() => router.push('/notifications')}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={notifications?.unread ? `Notifications, ${notifications.unread} unread` : 'Notifications'}
+          >
+            <Icon name="bell" color={LX.ink} />
+            {notifications?.unread ? <View style={styles.unread} /> : null}
+          </Pressable>
           <Text style={[styles.onlineLabel, { color: isOnline ? LX.success : LX.inkMuted }]}>
             {isOnline ? 'Online' : 'Offline'}
           </Text>
@@ -119,6 +140,37 @@ export function HomeScreen() {
         </View>
       }
     >
+      <Card style={alerts?.length ? styles.alertCard : undefined}>
+        <Text style={styles.sectionTitle}>
+          {alerts?.length ? `${alerts.length} order${alerts.length === 1 ? ' needs' : 's need'} your action` : 'Document orders'}
+        </Text>
+        {alerts === null ? (
+          <Text style={styles.ordersLine}>{orderSnapshot.error ? 'Could not load your orders.' : 'Loading…'}</Text>
+        ) : alerts.length === 0 ? (
+          <Text style={styles.ordersLine}>Nothing is waiting for you.</Text>
+        ) : (
+          alerts.slice(0, MAX_ALERTS).map(({ order, kind, route }) => {
+            const left = kind === 'respond' ? acceptCountdown(order.acceptDeadline, now).label : '';
+            return (
+              <LinkRow
+                key={order.id}
+                icon={kind === 'message' ? 'chat' : kind === 'revision' ? 'edit' : 'document'}
+                title={serviceTitle(order.serviceSlug, catalogue)}
+                detail={left ? `${ALERT_TEXT[kind]} • ${left}` : ALERT_TEXT[kind]}
+                onPress={() => router.push(route as Href)}
+              />
+            );
+          })
+        )}
+        {openOffers > 0 ? (
+          <LinkRow icon="inbox" title="Open orders" detail="Looking for another lawyer" count={openOffers} onPress={() => router.push('/offers')} />
+        ) : null}
+        <View style={styles.ordersActions}>
+          <Button label="View orders" variant="secondary" onPress={() => router.push('/(tabs)/documents')} />
+          <Button label="My services" variant="secondary" onPress={() => router.push('/services')} />
+        </View>
+      </Card>
+
       {/* KPIs — every figure is a server number. */}
       <View style={styles.kpis}>
         <StatCard label="Consults this month" value={stats?.consultationsThisMonth ?? 0} sub={`${stats?.totalHandled ?? 0} handled in total`} />
@@ -128,23 +180,6 @@ export function HomeScreen() {
         <StatCard label="Earned this month" value={rupees(stats?.earnedThisMonth)} sub="Before commission" valueColor={LX.success} />
         <StatCard label="Minutes this month" value={stats?.minutesThisMonth ?? 0} sub="Across all consultations" valueColor={LX.info} />
       </View>
-
-      <Card>
-        <Text style={styles.sectionTitle}>Document orders</Text>
-        <Text style={styles.ordersLine}>
-          {waiting === null
-            ? orderSnapshot.error
-              ? 'Could not load your orders.'
-              : 'Loading…'
-            : waiting === 0
-              ? 'No new orders waiting.'
-              : `${waiting} new order${waiting === 1 ? '' : 's'} waiting for you to accept.`}
-        </Text>
-        <View style={styles.ordersActions}>
-          <Button label="View orders" variant="secondary" onPress={() => router.push('/(tabs)/documents')} />
-          <Button label="My services" variant="secondary" onPress={() => router.push('/services')} />
-        </View>
-      </Card>
 
       {/* Today's consultations */}
       <Card>
@@ -180,6 +215,8 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   online: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  unread: { position: 'absolute', top: -1, right: -1, width: 9, height: 9, borderRadius: 5, backgroundColor: LX.gold },
+  alertCard: { borderColor: LX.gold },
   onlineLabel: { ...Typography.label, fontWeight: '700' },
   kpis: { flexDirection: 'row', gap: Spacing.md },
   sectionTitle: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.sm },

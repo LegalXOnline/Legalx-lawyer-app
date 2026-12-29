@@ -10,6 +10,7 @@ import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Screen } from '@shared/components/layout/Screen';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Card } from '@shared/components/primitives/Card';
+import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { SegmentedTabs } from '@shared/components/primitives/SegmentedTabs';
 import { formatPaise, shortDate } from '@shared/format';
 import { useNow, usePullToRefresh, useResource } from '@shared/hooks/useResource';
@@ -32,7 +33,8 @@ const PAGE_SIZE = 15;
 
 export function OrdersScreen() {
   const router = useRouter();
-  const { orders, offerings } = useWork();
+  const { orders, offerings, offers } = useWork();
+  const openOffers = useResource(offers).data?.length ?? 0;
   const snapshot = useResource(orders);
   const catalogue = useResource(offerings).data;
   const now = useNow();
@@ -43,8 +45,9 @@ export function OrdersScreen() {
   // Titles come from the offering list; fetch it again if it never arrived.
   const reload = useCallback(() => {
     if (!offerings.getSnapshot().data) void offerings.load();
+    void offers.load();
     return orders.load();
-  }, [orders, offerings]);
+  }, [orders, offerings, offers]);
   useFocusEffect(
     useCallback(() => {
       void reload();
@@ -103,7 +106,22 @@ export function OrdersScreen() {
         )}
         contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={phase === 'ready' && snapshot.error ? <StaleNotice error={snapshot.error} /> : null}
+        ListHeaderComponent={
+          <View style={styles.header}>
+            {tab === 'new' ? (
+              <Card>
+                <LinkRow
+                  icon="inbox"
+                  title="Open orders"
+                  detail="Orders looking for another lawyer"
+                  count={openOffers}
+                  onPress={() => router.push('/offers')}
+                />
+              </Card>
+            ) : null}
+            {phase === 'ready' && snapshot.error ? <StaleNotice error={snapshot.error} /> : null}
+          </View>
+        }
         ListEmptyComponent={empty}
         onEndReachedThreshold={0.4}
         onEndReached={() => {
@@ -155,6 +173,7 @@ function OrderRow({
 const styles = StyleSheet.create({
   link: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
   tabs: { marginBottom: Spacing.md },
+  header: { gap: Spacing.md },
   list: { gap: Spacing.md, paddingBottom: Spacing.xxxl },
   top: { flexDirection: 'row', gap: Spacing.md },
   main: { flex: 1, gap: 6 },

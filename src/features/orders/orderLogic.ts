@@ -48,13 +48,13 @@ export function replaceOrder(orders: OrderSummary[], updated: OrderSummary): Ord
 }
 
 /**
- * What the app can do to an order. There is no decline route on the backend,
- * and deliver / revision / add-on arrive with a later phase — they belong here.
+ * How the lawyer answers a new order and begins it. Everything after that
+ * (deliver, quote, revision, filing details) follows `actions` from the room.
  */
-export type LawyerAction = 'accept' | 'start';
+export type LawyerAction = 'accept' | 'decline' | 'start';
 
 export function lawyerActions(status: string): LawyerAction[] {
-  if (status === 'new') return ['accept'];
+  if (status === 'new') return ['accept', 'decline'];
   if (status === 'accepted') return ['start'];
   return [];
 }
