@@ -7,15 +7,20 @@ export function Toggle({
   value,
   onToggle,
   disabled,
+  label,
 }: {
   value: boolean;
   onToggle: () => void;
   disabled?: boolean;
+  /** Read out by screen readers. */
+  label?: string;
 }) {
   return (
     <Pressable
       onPress={disabled ? undefined : onToggle}
       accessibilityRole="switch"
+      accessibilityLabel={label}
+      hitSlop={8}
       accessibilityState={{ checked: value, disabled: !!disabled }}
       style={[styles.track, value ? styles.on : styles.off, disabled && styles.disabled]}
     >

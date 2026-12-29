@@ -33,6 +33,8 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="orders/[id]" />
+          <Stack.Screen name="services/index" />
+          <Stack.Screen name="services/[slug]" />
           <Stack.Screen name="+not-found" />
         </Stack>
       </AuthGate>

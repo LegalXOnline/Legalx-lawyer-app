@@ -72,7 +72,16 @@ export function OrdersScreen() {
   }
 
   return (
-    <Screen title="Documents" subtitle="Orders clients have placed with you" scroll={false}>
+    <Screen
+      title="Documents"
+      subtitle="Orders clients have placed with you"
+      scroll={false}
+      headerRight={
+        <Pressable onPress={() => router.push('/services')} hitSlop={12} accessibilityRole="button">
+          <Text style={styles.link}>My services</Text>
+        </Pressable>
+      }
+    >
       <View style={styles.tabs}>
         <SegmentedTabs options={tabs} value={tab} onChange={changeTab} />
       </View>
@@ -139,6 +148,7 @@ function OrderRow({
 }
 
 const styles = StyleSheet.create({
+  link: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
   tabs: { marginBottom: Spacing.md },
   list: { gap: Spacing.md, paddingBottom: Spacing.xxxl },
   top: { flexDirection: 'row', gap: Spacing.md },
