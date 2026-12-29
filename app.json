@@ -93,7 +93,11 @@
     },
     "backgroundColor": "#0F1115",
     "extra": {
-      "router": {}
-    }
+      "router": {},
+      "eas": {
+        "projectId": "5eb0e7dd-63e6-4941-a715-de8f1a8bb36e"
+      }
+    },
+    "owner": "princekumar7023s-team"
   }
 }
