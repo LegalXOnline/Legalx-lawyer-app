@@ -70,8 +70,11 @@ honest empty states. Ported `services/` pattern, call-service module,
 set; Supabase env kept out of git (see `docs/EAS_SETUP.md`). `tsc` and ESLint
 clean; Metro bundles. See `docs/PWA_PARITY.md` for the parity checklist.
 
-**Not yet built (follow-up phases):** the live consultation call/chat room
-(reuses `android-ios`'s Agora engine), native onboarding/verification (web-only
-for now), deliverable upload (no backend route yet — PWA bug B1), and the
-in-app notifications feed screen. The preview APK build needs an expo.dev login
-(`docs/EAS_SETUP.md`).
+**L1 + L4 done (branch `feat/L1-L4-orders-services`):** document orders
+(list, detail, accept, start) and the lawyer's document services, with a
+new-order badge. `npm test` covers the pure rules and the API client.
+
+**Not yet built (follow-up phases):** deliver/upload, order chat and calls,
+revision and add-on quotes; earnings/payouts work; the live consultation room;
+native onboarding (web only); the notifications feed. See
+`docs/PWA_PARITY.md` for the API gaps.

@@ -12,7 +12,7 @@ endpoints — the backend accepts the Supabase JWT as `Bearer` on the same route
 the web PWA reaches with cookies (see `android-ios/src/services/api.ts`).
 
 **ONE backend:** `https://legalx-backend-gl4b.onrender.com`. No new endpoints are
-needed for parity — every feature below already has a backend route.
+needed for parity except where §3 lists a gap.
 
 ---
 
@@ -62,17 +62,41 @@ PWA: `app/lawyer-dashboard/consultations/page.tsx`
 | Mark complete (+ post-call note) | `PATCH /api/consultations/:id/complete` `{postCallNote}` | Complete action with a note field. |
 | Refresh on focus | — | `useFocusEffect`. |
 
-## 3. Documents  →  **Documents tab**
+## 3. Documents  →  **Documents tab**  (L1 + L4, 2026-12-29)
 
-PWA: `app/lawyer-dashboard/documents/page.tsx`
+PWA: `app/lawyer-dashboard/documents/*` and `document-services` (W1a). API map:
+`legalx-web-live/docs/W1A_API_MAP.md`. The old `/api/applications/lawyer` queue
+is gone from the app: the map says not to use it for document orders.
 
-| Feature | Backend endpoint | Native equivalent |
+| PWA behaviour | Backend endpoint | Native status |
 |---|---|---|
-| Service tabs: Drafting / Verification | `GET /api/applications/lawyer?serviceType=<t>&status=<s>` → `PortalDocument[]` | Segmented control. |
-| Drafting sub-tabs: new / in_progress / revision_requested / delivered | same (status param) | Sub-filter. |
-| Card: document type, status, client, date, fee, verification tier, page count, revision count (⚠ ≥3) | (in `PortalDocument`) | Dark cards; honest empty state per queue. |
-| Mark complete | `PATCH /api/applications/:id/complete` | Complete action. |
-| **Upload deliverable** | ⚠ **no real endpoint yet in the PWA — see Bug B1** | Needs a real upload route before the native app can deliver files. Ship the screen with the action **disabled + "coming soon"** until the backend route exists, OR confirm the correct `/api/upload/*` route. **Do not fake it.** |
+| Order queue, newest first | `GET /api/orders` | **Done.** Tabs New / In progress / Delivered / Completed / Cancelled, pull-to-refresh, rows revealed 15 at a time (the server has no paging, max 100). |
+| Order detail: price, client, notes, accept countdown | `GET /api/orders/:id` | **Done.** Client first name only. Countdown from `acceptDeadline`. |
+| Accept | `POST /api/orders/:id/accept` | **Done,** with an in-screen confirmation. |
+| Start work | `POST /api/orders/:id/start` | **Done.** |
+| New-order count | from `GET /api/orders` | **Done.** Badge on the Home tab and a Home card. Refreshed on focus, on return to the app and on a foreground push. |
+| Services: list, set up, edit, switch on/off | `GET /api/lawyers/me/document-offerings`, `PUT …/:slug` | **Done.** Price typed in rupees; the server enforces the ₹99 minimum and 1–60 days, and its message is shown. |
+| Deliver the document | `POST /api/orders/:id/deliver` | **Not yet** (Session 4). The app says to use the website. |
+| Delivered files | `GET /api/orders/:id/deliverables` | **Not yet** (Session 4). |
+| Timeline and revision note | `GET /api/orders/:id` → `timeline` | **Not yet** (Session 4). A revision shows a pointer to the website. |
+| Chat, calls, add-on quotes | order room routes | **Not yet** (Session 4). |
+
+**Gaps found against the API (backend not changed):**
+
+- No **decline** route. The app says so; an unaccepted order is cancelled and
+  refunded by the backend's scheduled job (or cancelled by the client).
+- No listed route for **files the client uploaded**; the order carries only
+  `customerNotes`. (The unlisted order-room chat can hold attachments.)
+- No **delivery due date**: only `acceptDeadline`.
+- `accept` does not check `acceptDeadline`, so an expired order can still be
+  accepted until it is cancelled.
+- `GET /api/orders` has **no paging** (first 100 only) and no client name.
+- `counterpartyName` is the full name; the app shows the first word.
+- `PUT …/document-offerings/:slug` returns no `title` / `govtDutyNote`, unlike
+  the map's "`{ offering }`" suggests (the web page replaces the card with it, so
+  its title probably disappears after a save).
+- No `clientRequestId` on lawyer routes; accept/start are guarded by status and
+  PUT sets absolute values.
 
 ## 4. Payouts / Earnings  →  **Earnings tab**
 
@@ -143,11 +167,8 @@ tabs link to it, and the port reuses `android-ios` wholesale).
 
 ## PWA bugs noticed (reported, NOT fixed — these live in `legalx-web-live`)
 
-- **B1 — Documents "Upload Deliverable" is a stub.**
-  `app/lawyer-dashboard/documents/page.tsx:35-47` simulates the upload with a
-  `setTimeout(1200)` + `alert('Deliverable uploaded…')`; it calls **no backend
-  route**. Lawyers cannot actually deliver a drafted document through the PWA.
-  Needs a real `/api/upload/*` (or applications) deliverable route.
+- **B1 — Documents "Upload Deliverable" was a stub.** Fixed on the website by
+  W1a (`POST /api/orders/:id/deliver`); native upload is Session 4.
 - **B2 — Payouts "Monthly Statement (PDF)" button does nothing.**
   `app/lawyer-dashboard/payouts/page.tsx:72` has no `onClick` — dead control.
 - **B3 — Duplicate / stale Agora-token helper.**

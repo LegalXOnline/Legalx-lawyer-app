@@ -17,7 +17,8 @@ only. Android-first, iOS-ready.
 npm install
 copy .env.example .env   # fill the three EXPO_PUBLIC_ values (git-ignored)
 npm start                # expo start
-npm run typecheck        # tsc --noEmit
+npm run typecheck        # tsc, app and tests
+npm test                 # node --test (Node 22.18+), pure logic and API client
 npx eslint .             # lint  (npm run lint wraps expo lint; see note below)
 ```
 
@@ -35,6 +36,8 @@ src/
   app/            expo-router routes
     (auth)/       login, signup, otp, forgot-password
     (tabs)/       index (Home), consultations, documents, earnings, profile
+    orders/[id]   one document order
+    services/     the documents a lawyer offers (list, set up, edit)
   features/       one folder per area (auth, home, consultations, …)
   services/       the ONLY place that talks to the network (Bearer token)
   providers/      Auth, Lawyer (availability + heartbeat), Lock (biometric)
