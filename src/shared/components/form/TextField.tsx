@@ -10,6 +10,10 @@ interface TextFieldProps {
   onChangeText: (t: string) => void;
   placeholder?: string;
   error?: string | null;
+  /** What to type, or what it is used for. Hidden while there is an error. */
+  hint?: string;
+  /** For account and tax numbers: kept out of autofill and the keyboard's memory. */
+  sensitive?: boolean;
   secure?: boolean;
   keyboardType?: KeyboardTypeOptions;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
@@ -27,6 +31,8 @@ export function TextField({
   onChangeText,
   placeholder,
   error,
+  hint,
+  sensitive,
   secure,
   keyboardType,
   autoCapitalize = 'none',
@@ -66,15 +72,28 @@ export function TextField({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onSubmitEditing={onSubmitEditing}
+          accessibilityLabel={label ?? placeholder}
+          accessibilityHint={error ?? hint}
+          autoCorrect={sensitive ? false : undefined}
+          importantForAutofill={sensitive ? 'no' : 'auto'}
           style={styles.input}
         />
         {secure ? (
-          <Pressable onPress={() => setHidden((h) => !h)} hitSlop={10}>
+          <Pressable
+            onPress={() => setHidden((h) => !h)}
+            style={styles.revealBox}
+            accessibilityRole="button"
+            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+          >
             <Text style={styles.reveal}>{hidden ? 'Show' : 'Hide'}</Text>
           </Pressable>
         ) : null}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>
+      ) : hint ? (
+        <Text style={styles.hint}>{hint}</Text>
+      ) : null}
     </View>
   );
 }
@@ -82,27 +101,27 @@ export function TextField({
 const styles = StyleSheet.create({
   wrap: { gap: Spacing.xs },
   label: {
-    ...Typography.labelSmall,
+    ...Typography.bodyMedium,
     color: LX.inkMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    minHeight: 48,
+    minHeight: 56,
     paddingHorizontal: Spacing.md,
     backgroundColor: LX.surfaceSunken,
     borderRadius: Radii.input,
     borderWidth: 1,
-    borderColor: LX.border,
+    borderColor: LX.borderField,
   },
   multiline: { minHeight: 110, alignItems: 'flex-start', paddingVertical: Spacing.md },
   focused: { borderColor: LX.gold },
   errored: { borderColor: LX.danger },
   disabled: { opacity: 0.6 },
   input: { flex: 1, color: LX.ink, ...Typography.body, paddingVertical: Spacing.sm },
-  reveal: { ...Typography.labelSmall, color: LX.goldText },
-  error: { ...Typography.bodySmall, color: LX.danger },
+  revealBox: { minHeight: 48, minWidth: 48, alignItems: 'center', justifyContent: 'center' },
+  reveal: { ...Typography.label, color: LX.goldText },
+  hint: { ...Typography.bodyMedium, color: LX.inkMuted },
+  error: { ...Typography.bodyMedium, color: LX.danger },
 });

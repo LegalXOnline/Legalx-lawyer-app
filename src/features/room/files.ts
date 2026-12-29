@@ -33,12 +33,12 @@ function typeOf(picked: PickedFile): string | null {
   return BY_EXTENSION[picked.name.split('.').pop()?.toLowerCase() ?? ''] ?? null;
 }
 
-export function checkFile(picked: PickedFile): FileCheck {
+export function checkFile(picked: PickedFile, maxBytes = MAX_FILE_BYTES): FileCheck {
   const type = typeOf(picked);
   if (!type) return { ok: false, error: 'Choose a PDF, JPG or PNG file.' };
   if (picked.size === 0) return { ok: false, error: 'That file is empty.' };
-  if (picked.size !== undefined && picked.size > MAX_FILE_BYTES) {
-    return { ok: false, error: `That file is ${fileSize(picked.size)}. The largest allowed is 15 MB.` };
+  if (picked.size !== undefined && picked.size > maxBytes) {
+    return { ok: false, error: `That file is ${fileSize(picked.size)}. The largest allowed is ${Math.round(maxBytes / (1024 * 1024))} MB.` };
   }
   return { ok: true, file: { uri: picked.uri, name: picked.name || 'document', type } };
 }

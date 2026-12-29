@@ -1,12 +1,11 @@
 import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
-import { StyleSheet, Text } from 'react-native';
+import { View } from 'react-native';
 
 import { clock, openRevision, revisionLabel } from '@features/room/roomForms';
 import type { Room } from '@services/models';
-import { Card } from '@shared/components/primitives/Card';
+import { Section } from '@shared/components/layout/Section';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
-import { LX, Spacing, Typography } from '@theme';
 
 /** The ways into the order's room. What is offered comes from the server's `actions`. */
 export function RoomCard({ room }: { room: Room }) {
@@ -18,8 +17,8 @@ export function RoomCard({ room }: { room: Room }) {
   const ringing = call.call?.status === 'ringing' && !call.call.startedByMe;
 
   return (
-    <Card>
-      <Text style={styles.heading}>Work on this order</Text>
+    <Section title="Work on this order">
+      <View>
       <LinkRow
         icon="chat"
         title="Messages"
@@ -70,10 +69,7 @@ export function RoomCard({ room }: { room: Room }) {
           onPress={go('deliver')}
         />
       ) : null}
-    </Card>
+      </View>
+    </Section>
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
-});

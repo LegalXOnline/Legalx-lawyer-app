@@ -84,3 +84,11 @@ test('still unknown after asking stays unsure', async () => {
   const result = await deliverOnce({ ...d.deps, unsure: false });
   assert.equal(!result.ok && result.unsure, true);
 });
+
+test('a smaller limit is enforced and named', () => {
+  const photo = { uri: 'x', name: 'me.jpg', mimeType: 'image/jpeg' };
+  const max = 5 * 1024 * 1024;
+  assert.equal(checkFile({ ...photo, size: max }, max).ok, true);
+  const refused = checkFile({ ...photo, size: max + 1 }, max);
+  assert.match(refused.ok ? '' : refused.error, /largest allowed is 5 MB/);
+});

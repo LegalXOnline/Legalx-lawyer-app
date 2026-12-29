@@ -25,11 +25,14 @@ export const LX = {
   // Hairlines / borders. RGBA so they read as a lift over any surface.
   border: 'rgba(255,255,255,0.08)',
   borderStrong: 'rgba(255,255,255,0.14)',
+  /** The edge of something to type in: 3:1 against the page, so it can be found. */
+  borderField: '#6B7280',
 
   // Text
   ink: '#F5F6F8',
   inkMuted: '#9BA3B0',
-  inkFaint: '#6B7280',
+  /** Placeholders only. 4.5:1 on every surface; anything to be read is inkMuted. */
+  inkFaint: '#8D95A3',
 
   // Brand gold. `gold` is the fill under dark ink (primary actions only);
   // `goldText` is the lighter tone for gold text/icons on the dark ground.
@@ -44,6 +47,8 @@ export const LX = {
   success: '#34D399',
   successSoft: 'rgba(52,211,153,0.15)',
   onSuccessSoft: '#6EE7B7',
+  /** Solid green under white icons: the accept button. */
+  successFill: '#15803D',
   danger: '#F87171',
   /** Solid red under white icons: the hang-up button. */
   dangerFill: '#DC2626',
@@ -60,6 +65,8 @@ export const LX = {
   stage: '#0A0C10',
   onStage: '#FFFFFF',
   onStageMuted: 'rgba(255,255,255,0.7)',
+  /** Behind text and buttons that lie over a picture. */
+  scrim: 'rgba(10,12,16,0.72)',
 } as const;
 
 /**

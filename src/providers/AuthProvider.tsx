@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import * as auth from '@services/auth.service';
 import type { AuthUser } from '@services/auth.service';
 import { supabase } from '@services/supabase';
+import { setOnlineStatus } from '@services/lawyer.service';
 import { registerForPush, unregisterPush } from '@services/push.service';
 
 /**
@@ -28,6 +29,8 @@ const Ctx = createContext<AuthState | null>(null);
 
 /** How long the splash waits for the server before opening on the last profile. */
 const RESTORE_WAIT_MS = 3_000;
+/** Signing out must not hang on a sleeping server. */
+const SIGN_OUT_WAIT_MS = 6_000;
 const RECHECK_MS = 60_000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -98,11 +101,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
-    registerForPush().then((token) => {
-      if (!cancelled) pushToken.current = token;
+    const register = async (ask: boolean) => {
+      const token = await registerForPush(ask);
+      if (!cancelled && token) pushToken.current = token;
+    };
+    void register(true);
+    // It may have failed offline, or been allowed later in the phone's settings.
+    const state = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && !pushToken.current) void register(false);
     });
     return () => {
       cancelled = true;
+      state.remove();
     };
   }, [user]);
 
@@ -139,10 +149,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     // Unregister before the session goes: the call needs a token, and after
     // signOut there is none.
-    if (pushToken.current) {
-      await unregisterPush(pushToken.current);
-      pushToken.current = null;
-    }
+    const token = pushToken.current;
+    pushToken.current = null;
+    // Offline too, or clients could go on calling a phone that cannot ring.
+    await Promise.race([
+      Promise.allSettled([setOnlineStatus(false), token ? unregisterPush(token) : null]),
+      new Promise((done) => setTimeout(done, SIGN_OUT_WAIT_MS)),
+    ]);
     epoch.current += 1;
     verified.current = false;
     await auth.signOut();

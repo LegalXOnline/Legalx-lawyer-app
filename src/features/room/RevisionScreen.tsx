@@ -8,18 +8,20 @@ import { getRoom, replyToRevision } from '@services/orderRoom.service';
 import type { Revision } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { TextField } from '@shared/components/form/TextField';
 import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Button } from '@shared/components/primitives/Button';
-import { Card } from '@shared/components/primitives/Card';
 import { mayHaveLanded } from '@shared/errors';
 import { dateTime } from '@shared/format';
+import { selectionTap } from '@shared/haptics';
 import { useAction } from '@shared/hooks/useAction';
 import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
 import { createResource } from '@shared/resource';
+import { toast } from '@shared/toast';
 import { LX, Radii, Spacing, Typography } from '@theme';
 
 import { OrderRoute } from './OrderRoute';
@@ -45,12 +47,13 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
   if (!data) {
     return (
       <Screen title="Revisions" onBack={onBack}>
-        {error ? <LoadFailure error={error} what="the revisions" onRetry={() => void room.load()} /> : <LoadingIndicator />}
+        {error ? <LoadFailure error={error} what="the revisions" onRetry={() => void room.load()} /> : <ListSkeleton />}
       </Screen>
     );
   }
 
   const open = openRevision(data.revisions);
+  const earlier = data.revisions.filter((r) => r.id !== open?.id);
   return (
     <Screen
       title="Revisions"
@@ -58,6 +61,11 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
       onBack={onBack}
       refreshing={refreshing}
       onRefresh={onRefresh}
+      footer={
+        data.actions.deliver && open ? (
+          <Button label="Deliver corrected file" onPress={() => router.push(`/orders/${orderId}/deliver` as Href)} full />
+        ) : null
+      }
     >
       {error ? <StaleNotice error={error} /> : null}
       {data.underReview ? (
@@ -67,22 +75,17 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
         <EmptyState icon="document" title="No revisions" message="The client has not asked for a change." />
       ) : null}
 
-      {data.actions.deliver && open ? (
-        <Card>
-          <Text style={styles.heading}>Send a corrected document</Text>
-          <Text style={styles.body}>Delivering a new file answers this request.</Text>
-          <View style={styles.action}>
-            <Button label="Deliver corrected file" onPress={() => router.push(`/orders/${orderId}/deliver` as Href)} full />
-          </View>
-        </Card>
-      ) : null}
+      {open ? <RevisionView revision={open} /> : null}
       {data.actions.replyToRevision ? (
         <Reply orderId={orderId} reload={() => Promise.all([room.load(), orders.load()])} />
       ) : null}
-
-      {data.revisions.map((r) => (
-        <RevisionCard key={r.id} revision={r} />
-      ))}
+      {earlier.length > 0 ? (
+        <Section title={open ? 'Earlier requests' : 'Requests'}>
+          {earlier.map((r) => (
+            <RevisionView key={r.id} revision={r} />
+          ))}
+        </Section>
+      ) : null}
     </Screen>
   );
 }
@@ -91,11 +94,9 @@ function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unk
   const [reply, setReply] = useState('');
   const [documentCorrect, setDocumentCorrect] = useState<boolean | null>(null);
   const [errors, setErrors] = useState<{ reply?: string; choice?: string }>({});
-  const [sent, setSent] = useState(false);
   const sending = useAction();
 
   const send = () => {
-    setSent(false);
     const check = checkReply({ reply, documentCorrect });
     setErrors(check.ok ? {} : check.errors);
     if (!check.ok) return;
@@ -104,7 +105,7 @@ function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unk
         await replyToRevision(orderId, check.answer);
         setReply('');
         setDocumentCorrect(null);
-        setSent(true);
+        toast('Answer sent to the client');
       } catch (err) {
         if (!mayHaveLanded(err)) throw err;
         throw new Error('We could not confirm that this was sent. Check the request below before sending it again.');
@@ -115,9 +116,8 @@ function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unk
   };
 
   return (
-    <Card>
-      <Text style={styles.heading}>Or answer the client</Text>
-      <View style={styles.form}>
+    <Section title="Or answer without a new file">
+      <View style={styles.choices} accessibilityRole="radiogroup">
         <Choice
           selected={documentCorrect === true}
           onPress={() => setDocumentCorrect(true)}
@@ -130,19 +130,24 @@ function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unk
           title="I am still working on it"
           detail="Only a reply. You still need to deliver a corrected document."
         />
-        {errors.choice ? <Text style={styles.error}>{errors.choice}</Text> : null}
-        <TextField label="Your answer" value={reply} onChangeText={setReply} multiline maxLength={2000} autoCapitalize="sentences" error={errors.reply} editable={!sending.busy} />
-        {sending.error ? <Notice text={sending.error} /> : null}
-        {sent ? <Notice text="Answer sent to the client." tone="success" /> : null}
-        <Button label="Send answer" variant="secondary" onPress={send} loading={sending.busy} full />
       </View>
-    </Card>
+      {errors.choice ? <Text style={styles.error} accessibilityLiveRegion="polite">{errors.choice}</Text> : null}
+      <TextField label="Your answer" value={reply} onChangeText={setReply} multiline maxLength={2000} autoCapitalize="sentences" error={errors.reply} editable={!sending.busy} />
+      {sending.error ? <Notice text={sending.error} /> : null}
+      <Button label="Send answer" variant="secondary" onPress={send} loading={sending.busy} full />
+    </Section>
   );
 }
 
 function Choice({ selected, onPress, title, detail }: { selected: boolean; onPress: () => void; title: string; detail: string }) {
   return (
-    <Pressable onPress={onPress} style={[styles.choice, selected && styles.choiceOn]} accessibilityRole="radio" accessibilityState={{ checked: selected }}>
+    <Pressable
+      onPress={() => {
+        selectionTap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.choice, selected && styles.choiceOn, pressed && styles.pressed]}
+      accessibilityRole="radio" accessibilityState={{ checked: selected }}>
       <View style={[styles.dot, selected && styles.dotOn]} />
       <View style={styles.choiceText}>
         <Text style={styles.choiceTitle}>{title}</Text>
@@ -152,17 +157,17 @@ function Choice({ selected, onPress, title, detail }: { selected: boolean; onPre
   );
 }
 
-function RevisionCard({ revision: r }: { revision: Revision }) {
+function RevisionView({ revision: r }: { revision: Revision }) {
   const tone = r.status === 'open' ? 'gold' : r.status === 'resolved' ? 'neutral' : 'info';
   return (
-    <Card>
+    <View>
       <Badge label={revisionLabel(r)} tone={tone} />
       <Text style={[styles.meta, styles.when]}>Asked {dateTime(r.createdAt)}</Text>
       <Text style={styles.note}>{r.note || 'No note was given.'}</Text>
       {r.reply ? <Quote label="Your answer" text={r.reply} /> : null}
       {r.reviewNote ? <Quote label="Client's note to LegalX" text={r.reviewNote} /> : null}
       {r.decisionNote ? <Quote label="LegalX's decision" text={r.decisionNote} /> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -176,19 +181,17 @@ function Quote({ label, text }: { label: string; text: string }) {
 }
 
 const styles = StyleSheet.create({
-  heading: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
-  body: { ...Typography.bodyMedium, color: LX.inkMuted },
-  action: { marginTop: Spacing.md },
-  form: { gap: Spacing.md, marginTop: Spacing.sm },
-  choice: { flexDirection: 'row', gap: Spacing.md, padding: Spacing.md, borderRadius: Radii.sm, borderWidth: 1, borderColor: LX.border },
+  choices: { gap: Spacing.sm },
+  pressed: { opacity: 0.7 },
+  choice: { flexDirection: 'row', gap: Spacing.md, padding: Spacing.md, borderRadius: Radii.sm, borderWidth: 1, borderColor: LX.borderField },
   choiceOn: { borderColor: LX.gold, backgroundColor: LX.goldSoft },
   choiceText: { flex: 1, gap: 2 },
-  choiceTitle: { ...Typography.bodyMedium, color: LX.ink, fontWeight: '600' },
-  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: LX.inkFaint, marginTop: 1 },
+  choiceTitle: { ...Typography.h2, color: LX.ink },
+  dot: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: LX.inkMuted, marginTop: 1 },
   dotOn: { borderColor: LX.gold, backgroundColor: LX.gold },
-  error: { ...Typography.bodySmall, color: LX.danger },
-  meta: { ...Typography.bodySmall, color: LX.inkMuted },
+  error: { ...Typography.bodyMedium, color: LX.danger },
+  meta: { ...Typography.bodyMedium, color: LX.inkMuted },
   when: { marginTop: Spacing.sm },
-  note: { ...Typography.bodyMedium, color: LX.ink, marginTop: 2 },
+  note: { ...Typography.body, color: LX.ink, marginTop: 2 },
   quote: { marginTop: Spacing.md, paddingLeft: Spacing.md, borderLeftWidth: 2, borderLeftColor: LX.borderStrong },
 });

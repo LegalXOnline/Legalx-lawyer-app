@@ -7,11 +7,10 @@ import type { Offering } from '@services/models';
 import { putOffering } from '@services/offerings.service';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
-import { Badge } from '@shared/components/primitives/Badge';
-import type { BadgeTone } from '@shared/components/primitives/Badge';
-import { Card } from '@shared/components/primitives/Card';
+import { Section } from '@shared/components/layout/Section';
+import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { Toggle } from '@shared/components/primitives/Toggle';
 import { formatPaise } from '@shared/format';
 import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
@@ -19,13 +18,6 @@ import { phaseOf } from '@shared/resource';
 import { LX, Spacing, Typography } from '@theme';
 
 import { mergeSaved, needsSetup, offeringState } from './offeringLogic';
-import type { OfferingState } from './offeringLogic';
-
-const STATE: Record<OfferingState, { label: string; tone: BadgeTone }> = {
-  active: { label: 'Active', tone: 'success' },
-  paused: { label: 'Paused', tone: 'warning' },
-  unset: { label: 'Not set up', tone: 'neutral' },
-};
 
 export function ServicesScreen() {
   const router = useRouter();
@@ -75,7 +67,7 @@ export function ServicesScreen() {
       refreshing={refreshing}
       onRefresh={onRefresh}
     >
-      {phase === 'loading' ? <LoadingIndicator /> : null}
+      {phase === 'loading' ? <ListSkeleton /> : null}
       {phase !== 'ready' && snapshot.error ? (
         <LoadFailure error={snapshot.error} what="your services" onRetry={() => void offerings.load()} />
       ) : null}
@@ -86,46 +78,43 @@ export function ServicesScreen() {
 
       {groups.map((group) =>
         group.items.length === 0 ? null : (
-          <View key={group.title} style={styles.group}>
-            <Text style={styles.groupTitle}>{group.title}</Text>
-            {group.items.map((o) => {
-              const state = offeringState(o);
-              return (
-                <Card key={o.slug}>
-                  <View style={styles.row}>
-                    <Pressable
-                      style={styles.main}
-                      onPress={() => open(o.slug)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${state === 'unset' ? 'Set up' : 'Edit'} ${o.title}`}
-                    >
-                      <Text style={styles.title}>{o.title}</Text>
-                      {state !== 'unset' ? (
+          <Section key={group.title} title={group.title}>
+            <View>
+              {group.items.map((o) => {
+                const state = offeringState(o);
+                if (state === 'unset') {
+                  return <LinkRow key={o.slug} icon="document" title={o.title} onPress={() => open(o.slug)} />;
+                }
+                const days = o.turnaroundDays === null ? '' : ` • ${o.turnaroundDays} day${o.turnaroundDays === 1 ? '' : 's'}`;
+                return (
+                  <View key={o.slug}>
+                    <View style={styles.row}>
+                      <Pressable
+                        style={({ pressed }) => [styles.main, pressed && styles.pressed]}
+                        onPress={() => open(o.slug)}
+                        accessibilityRole="button"
+                        accessibilityHint="Opens the price and turnaround"
+                      >
+                        <Text style={styles.title}>{o.title}</Text>
                         <Text style={styles.meta}>
                           {formatPaise(o.pricePaise)}
-                          {o.turnaroundDays !== null ? ` • ${o.turnaroundDays} day${o.turnaroundDays === 1 ? '' : 's'}` : ''}
+                          {days}
+                          {state === 'paused' ? ' • Paused' : ''}
                         </Text>
-                      ) : null}
-                      <Badge label={STATE[state].label} tone={STATE[state].tone} />
-                    </Pressable>
-                    {state === 'unset' ? (
-                      <Pressable onPress={() => open(o.slug)} hitSlop={8} style={styles.add} accessibilityRole="button">
-                        <Text style={styles.addText}>Set up</Text>
                       </Pressable>
-                    ) : (
                       <Toggle
                         value={o.enabled}
                         disabled={!!busy[o.slug]}
                         onToggle={() => void toggle(o)}
                         label={`Offer ${o.title}`}
                       />
-                    )}
+                    </View>
+                    {errors[o.slug] ? <Text style={styles.error} accessibilityLiveRegion="polite">{errors[o.slug]}</Text> : null}
                   </View>
-                  {errors[o.slug] ? <Text style={styles.error}>{errors[o.slug]}</Text> : null}
-                </Card>
-              );
-            })}
-          </View>
+                );
+              })}
+            </View>
+          </Section>
         ),
       )}
     </Screen>
@@ -133,13 +122,10 @@ export function ServicesScreen() {
 }
 
 const styles = StyleSheet.create({
-  group: { gap: Spacing.md },
-  groupTitle: { ...Typography.h2, color: LX.ink },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  main: { flex: 1, gap: 6 },
-  title: { ...Typography.body, color: LX.ink, fontWeight: '700' },
-  meta: { ...Typography.bodySmall, color: LX.inkMuted },
-  add: { paddingVertical: Spacing.sm },
-  addText: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  error: { ...Typography.bodySmall, color: LX.danger, marginTop: Spacing.sm },
+  main: { flex: 1, gap: 2, minHeight: 64, justifyContent: 'center', paddingVertical: Spacing.sm },
+  pressed: { opacity: 0.7 },
+  title: { ...Typography.body, color: LX.ink },
+  meta: { ...Typography.bodyMedium, color: LX.inkMuted },
+  error: { ...Typography.bodyMedium, color: LX.danger },
 });

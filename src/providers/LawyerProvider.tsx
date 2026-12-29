@@ -1,112 +1,97 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import * as lawyer from '@services/lawyer.service';
+import { createPresence } from '@features/availability/presence';
+import type { PresenceSnapshot } from '@features/availability/presence';
+import { onCallTick } from '@features/calls/callEngine';
+import { getLawyerMe, heartbeat, setOnlineStatus } from '@services/lawyer.service';
 import type { LawyerMe } from '@services/lawyer.service';
+import { useResource } from '@shared/hooks/useResource';
+import { createResource } from '@shared/resource';
+import type { LoadError } from '@shared/resource';
 import { useAuth } from './AuthProvider';
 
 /**
- * The advocate's own record — verification status and availability — plus the
- * online toggle and the availability heartbeat.
- *
- * The heartbeat mirrors the web PWA (lawyer-dashboard/layout.tsx): while online,
- * renew the lease on the cadence the server dictates; `renewed: false` means the
- * server has them offline, so reflect that. Only runs while the app is in the
- * foreground — a backgrounded app keeps a live call alive through the Android
- * foreground service, not through this timer.
+ * The advocate's own record, and whether clients can reach them. The rules of
+ * the switch and its heartbeat are in features/availability/presence.ts.
  */
 interface LawyerState {
   me: LawyerMe | null;
-  loading: boolean;
-  isOnline: boolean;
-  toggleOnline: () => Promise<void>;
+  error: LoadError | null;
+  verified: boolean;
+  presence: PresenceSnapshot;
+  setOnline: (online: boolean) => void;
+  dismissPresenceMessage: () => void;
   refresh: () => Promise<void>;
 }
 
 const Ctx = createContext<LawyerState | null>(null);
 
+const isActive = () => AppState.currentState === 'active';
+
 export function LawyerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const isLawyer = user?.role === 'lawyer';
+  const lawyerId = user?.role === 'lawyer' ? user.id : null;
 
-  const [me, setMe] = useState<LawyerMe | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isOnline, setIsOnline] = useState(false);
-  const heartbeatMs = useRef(30_000);
+  // New stores for each account, as in WorkProvider.
+  const stores = useMemo(
+    () => ({
+      owner: lawyerId,
+      me: createResource(getLawyerMe),
+      presence: createPresence({
+        setStatus: setOnlineStatus,
+        beat: heartbeat,
+        now: Date.now,
+        isActive,
+        setTimer: (run, ms) => setTimeout(run, ms),
+        clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+      }),
+    }),
+    [lawyerId],
+  );
+  const { me, presence } = stores;
 
-  const load = useCallback(async () => {
-    if (!isLawyer) {
-      setMe(null);
-      setIsOnline(false);
-      setLoading(false);
-      return;
-    }
-    const data = await lawyer.getLawyerMe();
-    setMe(data);
-    // Seed the toggle from intent (is_online), never from the live lease (online).
-    setIsOnline(data?.is_online ?? false);
-    setLoading(false);
-  }, [isLawyer]);
+  const refresh = useCallback(async () => {
+    if (!stores.owner) return;
+    const asked = stores.presence.revision();
+    await stores.me.load();
+    const { data, error } = stores.me.getSnapshot();
+    if (data && !error) stores.presence.seed(data.is_online, asked);
+  }, [stores]);
 
   useEffect(() => {
-    // setState lives inside the async body (not the effect body) so the lint's
-    // set-state-in-effect rule is satisfied; load() sets me/online/loading.
-    void (async () => {
-      setLoading(true);
-      await load();
-    })();
-  }, [load]);
-
-  const toggleOnline = useCallback(async () => {
-    const next = !isOnline;
-    setIsOnline(next); // optimistic
-    try {
-      const res = await lawyer.setOnlineStatus(next);
-      if (res?.heartbeatIntervalMs) heartbeatMs.current = res.heartbeatIntervalMs;
-    } catch {
-      setIsOnline(!next); // rollback to the server's truth
-    }
-  }, [isOnline]);
-
-  // Heartbeat while online and foregrounded.
-  useEffect(() => {
-    if (!isOnline) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    async function beat() {
-      if (AppState.currentState !== 'active') {
-        timer = setTimeout(beat, heartbeatMs.current);
-        return;
-      }
-      try {
-        const res = await lawyer.heartbeat();
-        if (stopped) return;
-        if (res?.renewed === false) {
-          setIsOnline(false);
-          return;
-        }
-        if (res?.heartbeatIntervalMs) heartbeatMs.current = res.heartbeatIntervalMs;
-        timer = setTimeout(beat, heartbeatMs.current);
-      } catch {
-        // One missed renewal is not a reason to drop offline; retry sooner.
-        if (!stopped) timer = setTimeout(beat, 10_000);
-      }
-    }
-
-    beat();
+    if (!stores.owner) return;
+    void refresh();
+    const state = AppState.addEventListener('change', (next) => {
+      if (next !== 'active') return stores.presence.rest();
+      stores.presence.wake();
+      void refresh();
+    });
+    // During a call the app may be in the background, where timers stop.
+    const stopTicks = onCallTick(stores.presence.tick);
     return () => {
-      stopped = true;
-      if (timer) clearTimeout(timer);
+      state.remove();
+      stopTicks();
+      stores.presence.stop();
     };
-  }, [isOnline]);
+  }, [stores, refresh]);
+
+  const { data, error } = useResource(me);
+  const presenceView = useSyncExternalStore(presence.subscribe, presence.getSnapshot, presence.getSnapshot);
 
   const value = useMemo(
-    () => ({ me, loading, isOnline, toggleOnline, refresh: load }),
-    [me, loading, isOnline, toggleOnline, load],
+    () => ({
+      me: data,
+      error,
+      verified: data?.verification_status === 'verified',
+      presence: presenceView,
+      setOnline: (online: boolean) => void presence.toggle(online),
+      dismissPresenceMessage: presence.dismiss,
+      refresh,
+    }),
+    [data, error, presenceView, presence, refresh],
   );
-
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

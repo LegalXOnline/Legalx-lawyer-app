@@ -1,41 +1,61 @@
 import { api } from './api';
 
 /**
- * Earnings and payout cycles, from `/api/lawyers/payouts` (same as the web PWA).
- * Every figure is server-computed — TDS, platform fee, gross and net all come
- * down as numbers to display, never calculated here.
+ * Earnings, payouts and the bank account behind them. Every figure is worked out
+ * by the server; the app only shows it. A failed read throws, because ₹0 on this
+ * screen would be a false statement about someone's money.
  */
 
 export interface PayoutCycle {
   id: string;
   periodStart: string;
   periodEnd: string;
-  consultationEarnings: number;
-  draftingEarnings: number;
-  verificationEarnings: number;
   platformFee: number;
   grossAmount: number;
   tdsAmount: number;
   netAmount: number;
-  status: 'pending' | 'processing' | 'paid';
+  status: string;
+  /** Why it has not been sent. Only when it is on hold. */
+  holdReason: string | null;
   transactionCount: number;
 }
 
 export interface PayoutSummary {
   currentCyclePending: number;
+  heldAmount: number;
   totalEarned: number;
   hasPan: boolean;
   tdsRate: number;
+  hasBankDetails: boolean;
   cycles: PayoutCycle[];
 }
 
-export async function getPayoutSummary(): Promise<PayoutSummary> {
-  try {
-    return await api<PayoutSummary>('/api/lawyers/payouts');
-  } catch {
-    // The empty, honest shape — not invented numbers. A 20% default TDS matches
-    // the server's own "no PAN on file" assumption so the UI never implies the
-    // better rate before the server confirms it.
-    return { currentCyclePending: 0, totalEarned: 0, hasPan: false, tdsRate: 20, cycles: [] };
-  }
+export function getPayoutSummary(): Promise<PayoutSummary> {
+  return api('/api/lawyers/payouts');
+}
+
+/**
+ * The account payouts go to. Only the last four digits ever come back. Neither
+ * these nor what is sent may be stored on the phone, logged or put in an error.
+ */
+export interface BankAccount {
+  beneficiary: string;
+  accountNumberMasked: string | null;
+  ifsc: string;
+  bankName: string;
+  addedAt: string | null;
+}
+
+export async function getBankAccount(): Promise<BankAccount | null> {
+  return (await api<{ bankDetails: BankAccount | null }>('/api/lawyers/me/bank-details')).bankDetails;
+}
+
+/** Replaces the whole account. */
+export async function saveBankAccount(details: {
+  beneficiary: string;
+  accountNumber: string;
+  ifsc: string;
+  bankName: string;
+}): Promise<BankAccount> {
+  return (await api<{ bankDetails: BankAccount }>('/api/lawyers/me/bank-details', { method: 'PUT', body: details })).bankDetails;
 }

@@ -1,9 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@shared/components/primitives/Button';
 import { TextField } from '@shared/components/form/TextField';
 import {
   emailError,
@@ -12,12 +9,12 @@ import {
   resetOtpError,
   resetPassword,
 } from '@services/auth.service';
-import { LX, Spacing, Typography } from '@theme';
+
+import { AuthStep } from './AuthStep';
 
 /** Two steps: ask for the code, then set a new password with the code. */
 export function ForgotPasswordScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   const [step, setStep] = useState<'request' | 'reset'>('request');
   const [email, setEmail] = useState('');
@@ -65,59 +62,48 @@ export function ForgotPasswordScreen() {
     }
   }
 
-  return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.xxl, paddingBottom: insets.bottom + Spacing.xxl }]}
-        keyboardShouldPersistTaps="handled"
+  if (done) {
+    return (
+      <AuthStep
+        title="Password changed"
+        subtitle="You can sign in with it now."
+        action="Back to sign in"
+        onAction={() => router.replace('/(auth)/login')}
+      />
+    );
+  }
+  if (step === 'request') {
+    return (
+      <AuthStep
+        title="Reset password"
+        subtitle="We will email you a code."
+        action="Send code"
+        onAction={() => void handleRequest()}
+        busy={busy}
+        error={error}
       >
-        <Text style={styles.heading}>Reset password</Text>
-
-        {done ? (
-          <>
-            <Text style={styles.sub}>Your password has been reset. You can sign in now.</Text>
-            <View style={styles.form}>
-              <Button label="Back to sign in" onPress={() => router.replace('/(auth)/login')} full />
-            </View>
-          </>
-        ) : step === 'request' ? (
-          <>
-            <Text style={styles.sub}>Enter your email and we&apos;ll send a reset code.</Text>
-            <View style={styles.form}>
-              <TextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <Button label="Send reset code" onPress={handleRequest} loading={busy} full />
-            </View>
-          </>
-        ) : (
-          <>
-            <Text style={styles.sub}>Enter the code sent to {email} and choose a new password.</Text>
-            <View style={styles.form}>
-              <TextField label="Reset code" value={otp} onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 10))} placeholder="Code from your email" keyboardType="number-pad" />
-              <TextField label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secure autoComplete="password" />
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <Button label="Set new password" onPress={handleReset} loading={busy} full />
-            </View>
-          </>
-        )}
-
-        <View style={styles.footer}>
-          <Pressable onPress={() => router.replace('/(auth)/login')} hitSlop={8}>
-            <Text style={styles.link}>Back to sign in</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <TextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" />
+      </AuthStep>
+    );
+  }
+  return (
+    <AuthStep
+      title="Choose a new password"
+      subtitle={`Enter the code sent to ${email}.`}
+      action="Set new password"
+      onAction={() => void handleReset()}
+      busy={busy}
+      error={error}
+    >
+      <TextField label="Code from your email" value={otp} onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 10))} keyboardType="number-pad" />
+      <TextField
+        label="New password"
+        hint="8 or more characters, with a capital letter and a number."
+        value={password}
+        onChangeText={setPassword}
+        secure
+        autoComplete="password"
+      />
+    </AuthStep>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: LX.bg },
-  content: { paddingHorizontal: Spacing.xl, flexGrow: 1 },
-  heading: { ...Typography.h1, color: LX.ink },
-  sub: { ...Typography.body, color: LX.inkMuted, marginTop: Spacing.xs },
-  form: { marginTop: Spacing.xxl, gap: Spacing.lg },
-  error: { ...Typography.bodySmall, color: LX.danger },
-  footer: { alignItems: 'center', marginTop: Spacing.xxxl },
-  link: { ...Typography.label, color: LX.goldText },
-});

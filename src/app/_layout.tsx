@@ -9,6 +9,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
+import { IncomingCall } from '@features/consultations/IncomingCall';
 import { NotificationRouter } from '@features/notifications/NotificationRouter';
 import { AuthGate } from '@providers/AuthGate';
 import { Providers } from '@providers/index';
@@ -38,13 +39,19 @@ export default function RootLayout() {
           <Stack.Screen name="orders/[id]/call" options={{ gestureEnabled: false }} />
           <Stack.Screen name="orders/[id]/deliver" options={{ gestureEnabled: false }} />
           <Stack.Screen name="orders/[id]/filing" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="consultation/[id]" options={{ gestureEnabled: false }} />
           <Stack.Screen name="offers" />
           <Stack.Screen name="notifications" />
+          <Stack.Screen name="settings/profile" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="settings/consultations" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="settings/tax" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="settings/bank" options={{ gestureEnabled: false }} />
           <Stack.Screen name="services/index" />
           <Stack.Screen name="services/[slug]" />
           <Stack.Screen name="+not-found" />
         </Stack>
         <NotificationRouter />
+        <IncomingCall />
       </AuthGate>
     </Providers>
   );

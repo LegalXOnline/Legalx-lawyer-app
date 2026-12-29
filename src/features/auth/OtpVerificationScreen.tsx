@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@shared/components/primitives/Button';
+import { TextLink } from '@shared/components/primitives/TextLink';
 import { TextField } from '@shared/components/form/TextField';
 import { useAuth } from '@providers/AuthProvider';
 import { otpError, requestSignupOtp } from '@services/auth.service';
+import { AuthStep } from './AuthStep';
 import { getPendingSignup } from './signupDraft';
 import { LX, Spacing, Typography } from '@theme';
 
 export function OtpVerificationScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const { completeSignup } = useAuth();
   const draft = getPendingSignup();
 
@@ -63,46 +62,30 @@ export function OtpVerificationScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.xxl, paddingBottom: insets.bottom + Spacing.xxl }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.heading}>Verify your email</Text>
-        <Text style={styles.sub}>Enter the 6-digit code we sent to {draft.email}.</Text>
-
-        <View style={styles.form}>
-          <TextField
-            label="Verification code"
-            value={otp}
-            onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
-            placeholder="123456"
-            keyboardType="number-pad"
-            onSubmitEditing={handleVerify}
-          />
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Button label="Verify & continue" onPress={handleVerify} loading={submitting} full />
-
-          <View style={styles.resend}>
-            <Text style={styles.footerText}>Didn&apos;t get it? </Text>
-            <Pressable onPress={handleResend} disabled={resending} hitSlop={8}>
-              <Text style={styles.link}>{resending ? 'Sending…' : resent ? 'Code resent' : 'Resend code'}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <AuthStep
+      title="Verify your email"
+      subtitle={`Enter the 6-digit code sent to ${draft.email}.`}
+      action="Verify and continue"
+      onAction={() => void handleVerify()}
+      busy={submitting}
+      error={error}
+    >
+      <TextField
+        label="Verification code"
+        value={otp}
+        onChangeText={(t) => setOtp(t.replace(/\D/g, '').slice(0, 6))}
+        keyboardType="number-pad"
+        onSubmitEditing={() => void handleVerify()}
+      />
+      <View style={styles.resend}>
+        <Text style={styles.text}>No code yet?</Text>
+        <TextLink label={resending ? 'Sending…' : resent ? 'Code sent again' : 'Send it again'} onPress={() => void handleResend()} disabled={resending} />
+      </View>
+    </AuthStep>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: LX.bg },
-  content: { paddingHorizontal: Spacing.xl, flexGrow: 1 },
-  heading: { ...Typography.h1, color: LX.ink },
-  sub: { ...Typography.body, color: LX.inkMuted, marginTop: Spacing.xs },
-  form: { marginTop: Spacing.xxl, gap: Spacing.lg },
-  error: { ...Typography.bodySmall, color: LX.danger },
-  resend: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.md },
-  footerText: { ...Typography.body, color: LX.inkMuted },
-  link: { ...Typography.label, color: LX.goldText },
+  resend: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.sm },
+  text: { ...Typography.bodyMedium, color: LX.inkMuted },
 });

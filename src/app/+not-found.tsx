@@ -1,24 +1,15 @@
-import { Link, Stack } from 'expo-router';
-import { StyleSheet, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
 
-import { LX, Spacing, Typography } from '@theme';
+import { ErrorState } from '@shared/components/feedback/ErrorState';
+import { Screen } from '@shared/components/layout/Screen';
+import { Button } from '@shared/components/primitives/Button';
 
 export default function NotFound() {
+  const router = useRouter();
+  const home = () => router.replace('/(tabs)');
   return (
-    <>
-      <Stack.Screen options={{ title: 'Not found' }} />
-      <View style={styles.root}>
-        <Text style={styles.title}>This screen doesn&apos;t exist.</Text>
-        <Link href="/(tabs)" style={styles.link}>
-          Go to home
-        </Link>
-      </View>
-    </>
+    <Screen title="Not found" onBack={home} footer={<Button label="Go to home" onPress={home} full />}>
+      <ErrorState title="This page does not exist" message="The link may be old." />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: LX.bg, padding: Spacing.xl },
-  title: { ...Typography.h2, color: LX.ink },
-  link: { ...Typography.label, color: LX.goldText, marginTop: Spacing.lg },
-});

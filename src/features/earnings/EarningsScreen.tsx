@@ -1,156 +1,140 @@
-import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 
-import { Screen } from '@shared/components/layout/Screen';
-import { Card } from '@shared/components/primitives/Card';
-import { StatCard } from '@shared/components/primitives/StatCard';
-import { Badge } from '@shared/components/primitives/Badge';
-import type { BadgeTone } from '@shared/components/primitives/Badge';
-import { Icon } from '@shared/components/primitives/Icon';
-import { EmptyState } from '@shared/components/feedback/EmptyState';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { getPayoutSummary } from '@services/payouts.service';
 import type { PayoutCycle, PayoutSummary } from '@services/payouts.service';
-import { shortDate, rupees } from '@shared/format';
+import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
+import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
+import { Badge } from '@shared/components/primitives/Badge';
+import { LinkRow } from '@shared/components/primitives/LinkRow';
+import { Row } from '@shared/components/primitives/Row';
+import { rupees, shortDate } from '@shared/format';
+import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
+import { createResource } from '@shared/resource';
 import { LX, Spacing, Typography } from '@theme';
 
-const STATUS_TONE: Record<string, BadgeTone> = {
-  paid: 'success',
-  processing: 'warning',
-  pending: 'neutral',
-};
-
-function CycleRow({ cycle }: { cycle: PayoutCycle }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Card style={styles.cycle}>
-      <Pressable style={styles.cycleHead} onPress={() => setOpen((o) => !o)}>
-        <View style={styles.cycleMain}>
-          <Text style={styles.period}>
-            {shortDate(cycle.periodStart)} – {shortDate(cycle.periodEnd)}
-          </Text>
-          <Text style={styles.txns}>{cycle.transactionCount} transactions</Text>
-        </View>
-        <View style={styles.cycleRight}>
-          <Text style={styles.net}>{rupees(cycle.netAmount)}</Text>
-          <Badge label={cycle.status} tone={STATUS_TONE[cycle.status] ?? 'neutral'} />
-        </View>
-      </Pressable>
-
-      {open ? (
-        <View style={styles.breakdown}>
-          {[
-            { label: 'Consultations', value: cycle.consultationEarnings },
-            { label: 'Drafting', value: cycle.draftingEarnings },
-            { label: 'Verification', value: cycle.verificationEarnings },
-            { label: 'Platform fee', value: -cycle.platformFee },
-            { label: 'Gross', value: cycle.grossAmount },
-            { label: 'TDS', value: -cycle.tdsAmount },
-          ].map((r) => (
-            <View key={r.label} style={styles.brow}>
-              <Text style={styles.blabel}>{r.label}</Text>
-              <Text style={[styles.bvalue, r.value < 0 && { color: LX.danger }]}>{rupees(r.value)}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-    </Card>
-  );
-}
+import { breakdown, payoutStatus, workCount } from './payoutLogic';
 
 export function EarningsScreen() {
-  const [data, setData] = useState<PayoutSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(async () => {
-    setData(await getPayoutSummary());
-    setLoading(false);
-  }, []);
-
+  const summary = useMemo(() => createResource(getPayoutSummary), []);
+  const { data, error } = useResource(summary);
   useFocusEffect(
     useCallback(() => {
-      void load();
-    }, [load]),
+      void summary.load();
+    }, [summary]),
   );
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
+  const { refreshing, onRefresh } = usePullToRefresh(summary.load);
 
   return (
-    <Screen title="Earnings" subtitle="Payouts & income" refreshing={refreshing} onRefresh={onRefresh}>
-      {loading ? (
-        <LoadingIndicator />
+    <Screen title="Earnings" refreshing={refreshing} onRefresh={onRefresh}>
+      {!data ? (
+        error ? <LoadFailure error={error} what="your earnings" onRetry={() => void summary.load()} /> : <ListSkeleton />
       ) : (
         <>
-          {data && !data.hasPan ? (
-            <View style={styles.warn}>
-              <Icon name="alert" size={20} color={LX.danger} />
-              <View style={styles.warnText}>
-                <Text style={styles.warnTitle}>PAN not on file — higher TDS</Text>
-                <Text style={styles.warnBody}>
-                  Without a PAN, TDS is {data.tdsRate}% instead of 10%. Add your PAN in Profile to reduce it.
-                </Text>
-              </View>
-            </View>
-          ) : null}
-
-          <View style={styles.kpis}>
-            <StatCard label="This cycle (pending)" value={rupees(data?.currentCyclePending ?? 0)} sub="After TDS" />
-            <StatCard label="TDS rate" value={`${data?.tdsRate ?? 20}%`} sub={data?.hasPan ? 'PAN on file' : 'No PAN'} valueColor={data?.hasPan ? LX.success : LX.danger} />
-          </View>
-          <StatCard label="Total earned (all time, net)" value={rupees(data?.totalEarned ?? 0)} valueColor={LX.success} />
-
-          <Text style={styles.section}>Payout history</Text>
-          {!data || data.cycles.length === 0 ? (
-            <EmptyState icon="earnings" title="No payout cycles yet" message="Complete consultations and documents to start earning." />
-          ) : (
-            <View style={styles.list}>
-              {data.cycles.map((c) => (
-                <CycleRow key={c.id} cycle={c} />
-              ))}
-            </View>
-          )}
+          {error ? <StaleNotice error={error} /> : null}
+          <Summary data={data} />
         </>
       )}
     </Screen>
   );
 }
 
+function Summary({ data }: { data: PayoutSummary }) {
+  const router = useRouter();
+  return (
+    <>
+      <View style={styles.hero} accessible>
+        <Text style={styles.heroLabel}>Next payout</Text>
+        <Text style={styles.heroValue}>{rupees(data.currentCyclePending)}</Text>
+        <Text style={styles.heroLabel}>After platform fee and TDS</Text>
+      </View>
+
+      <View>
+        {data.hasBankDetails ? null : (
+          <LinkRow icon="bank" title="Add your bank account" detail="Payouts wait until you do." onPress={() => router.push('/settings/bank')} />
+        )}
+        {data.hasPan ? null : (
+          <LinkRow
+            icon="alert"
+            title="Add your PAN"
+            detail={`TDS is ${data.tdsRate}% without a PAN, instead of 10%.`}
+            onPress={() => router.push('/settings/tax')}
+          />
+        )}
+      </View>
+
+      <View>
+        {data.heldAmount > 0 ? <Row label="On hold" value={rupees(data.heldAmount)} /> : null}
+        <Row label="Paid out so far" value={rupees(data.totalEarned)} />
+      </View>
+
+      <Section title="Payouts">
+        {data.cycles.length === 0 ? (
+          <Text style={styles.empty}>Your payouts will be listed here once you have earned.</Text>
+        ) : (
+          <View>
+            {data.cycles.map((c) => (
+              <Cycle key={c.id} cycle={c} />
+            ))}
+          </View>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function Cycle({ cycle }: { cycle: PayoutCycle }) {
+  const [open, setOpen] = useState(false);
+  const status = payoutStatus(cycle.status);
+  const period = `${shortDate(cycle.periodStart)} to ${shortDate(cycle.periodEnd)}`;
+  return (
+    <View style={styles.cycle}>
+      <Pressable
+        style={({ pressed }) => [styles.head, pressed && styles.pressed]}
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel={`${period}, ${rupees(cycle.netAmount)}, ${status.label}`}
+        accessibilityHint={open ? 'Hides the details' : 'Shows how it was worked out'}
+        accessibilityState={{ expanded: open }}
+      >
+        <View style={styles.main}>
+          <Text style={styles.net}>{rupees(cycle.netAmount)}</Text>
+          <Text style={styles.period}>{period}</Text>
+        </View>
+        <Badge label={status.label} tone={status.tone} />
+      </Pressable>
+      {cycle.status === 'held' && cycle.holdReason ? <Text style={styles.hold}>{cycle.holdReason}</Text> : null}
+      {open ? (
+        <View style={styles.details}>
+          {breakdown(cycle).map((r) => (
+            <Row
+              key={r.label}
+              label={r.label}
+              value={`${r.kind === 'minus' && r.amount > 0 ? '− ' : ''}${rupees(r.amount)}`}
+              strong={r.kind === 'total'}
+            />
+          ))}
+          <Text style={styles.period}>From {workCount(cycle.transactionCount)}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  warn: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    padding: Spacing.md,
-    borderRadius: 12,
-    backgroundColor: LX.dangerSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(248,113,113,0.3)',
-  },
-  warnText: { flex: 1 },
-  warnTitle: { ...Typography.label, color: LX.onDangerSoft, fontWeight: '700' },
-  warnBody: { ...Typography.bodySmall, color: LX.onDangerSoft, marginTop: 2 },
-  kpis: { flexDirection: 'row', gap: Spacing.md },
-  section: { ...Typography.h2, color: LX.ink, marginTop: Spacing.sm },
-  list: { gap: Spacing.md },
-  cycle: { padding: 0, overflow: 'hidden' },
-  cycleHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.lg },
-  cycleMain: { flex: 1 },
-  period: { ...Typography.body, color: LX.ink, fontWeight: '600' },
-  txns: { ...Typography.bodySmall, color: LX.inkFaint, marginTop: 2 },
-  cycleRight: { alignItems: 'flex-end', gap: 4 },
-  net: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  breakdown: {
-    borderTopWidth: 1,
-    borderTopColor: LX.border,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-  },
-  brow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 },
-  blabel: { ...Typography.bodySmall, color: LX.inkMuted },
-  bvalue: { ...Typography.bodySmall, color: LX.ink, fontWeight: '600' },
+  hero: { gap: Spacing.xs },
+  heroLabel: { ...Typography.bodyMedium, color: LX.inkMuted },
+  heroValue: { ...Typography.hero, color: LX.ink, fontVariant: ['tabular-nums'] },
+  empty: { ...Typography.body, color: LX.inkMuted },
+  cycle: { borderTopWidth: 1, borderTopColor: LX.border },
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 64, paddingVertical: Spacing.md },
+  pressed: { opacity: 0.7 },
+  main: { flex: 1, gap: 2 },
+  net: { ...Typography.h2, color: LX.ink, fontVariant: ['tabular-nums'] },
+  period: { ...Typography.bodyMedium, color: LX.inkMuted },
+  hold: { ...Typography.bodyMedium, color: LX.onWarningSoft, paddingBottom: Spacing.md },
+  details: { paddingBottom: Spacing.lg },
 });

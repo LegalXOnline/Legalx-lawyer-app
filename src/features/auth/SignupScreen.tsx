@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@shared/components/primitives/Button';
+import { TextLink } from '@shared/components/primitives/TextLink';
 import { TextField } from '@shared/components/form/TextField';
 import { emailError, nameError, passwordError, requestSignupOtp } from '@services/auth.service';
+import { AuthStep } from './AuthStep';
 import { setPendingSignup } from './signupDraft';
 import { LX, Spacing, Typography } from '@theme';
 
@@ -17,7 +17,6 @@ import { LX, Spacing, Typography } from '@theme';
  */
 export function SignupScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -59,54 +58,34 @@ export function SignupScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + Spacing.xxl, paddingBottom: insets.bottom + Spacing.xxl }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        <Text style={styles.heading}>Create your account</Text>
-        <Text style={styles.sub}>For advocates joining LegalX.</Text>
-
-        <View style={styles.form}>
-          <View style={styles.row}>
-            <View style={styles.col}>
-              <TextField label="First name" value={firstName} onChangeText={setFirstName} placeholder="First" autoCapitalize="words" autoComplete="name" />
-            </View>
-            <View style={styles.col}>
-              <TextField label="Last name" value={lastName} onChangeText={setLastName} placeholder="Last" autoCapitalize="words" autoComplete="name" />
-            </View>
-          </View>
-          <TextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" />
-          <TextField label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secure autoComplete="password" />
-          <Text style={styles.hint}>Use 8+ characters with an uppercase letter and a number.</Text>
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          <Button label="Send verification code" onPress={handleContinue} loading={submitting} full />
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Already have an account? </Text>
-          <Pressable onPress={() => router.replace('/(auth)/login')} hitSlop={8}>
-            <Text style={styles.link}>Sign in</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <AuthStep
+      title="Create your account"
+      subtitle="For advocates joining LegalX."
+      action="Send verification code"
+      onAction={() => void handleContinue()}
+      busy={submitting}
+      error={error}
+    >
+      <TextField label="First name" value={firstName} onChangeText={setFirstName} autoCapitalize="words" autoComplete="name" />
+      <TextField label="Last name" value={lastName} onChangeText={setLastName} autoCapitalize="words" autoComplete="name" />
+      <TextField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoComplete="email" />
+      <TextField
+        label="Password"
+        hint="8 or more characters, with a capital letter and a number."
+        value={password}
+        onChangeText={setPassword}
+        secure
+        autoComplete="password"
+      />
+      <View style={styles.other}>
+        <Text style={styles.text}>Already have an account?</Text>
+        <TextLink label="Sign in" onPress={() => router.replace('/(auth)/login')} />
+      </View>
+    </AuthStep>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: LX.bg },
-  content: { paddingHorizontal: Spacing.xl, flexGrow: 1 },
-  heading: { ...Typography.h1, color: LX.ink },
-  sub: { ...Typography.body, color: LX.inkMuted, marginTop: Spacing.xs },
-  form: { marginTop: Spacing.xxl, gap: Spacing.lg },
-  row: { flexDirection: 'row', gap: Spacing.md },
-  col: { flex: 1 },
-  hint: { ...Typography.bodySmall, color: LX.inkFaint, marginTop: -Spacing.sm },
-  error: { ...Typography.bodySmall, color: LX.danger },
-  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: Spacing.xxxl },
-  footerText: { ...Typography.body, color: LX.inkMuted },
-  link: { ...Typography.label, color: LX.goldText },
+  other: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.sm },
+  text: { ...Typography.bodyMedium, color: LX.inkMuted },
 });

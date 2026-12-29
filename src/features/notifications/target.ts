@@ -27,6 +27,19 @@ export function orderIdOf(data: unknown): string | null {
   return isUuid(id) ? id : null;
 }
 
+const CONSULTATION = /^\/consultation\/([^/?#]+)/;
+
+/** The consultation a push is about: a ring, or a message in its chat. */
+export function consultationIdOf(data: unknown): string | null {
+  const url = field(data, 'url');
+  const id = typeof url === 'string' ? CONSULTATION.exec(url)?.[1] : null;
+  return isUuid(id) ? id : null;
+}
+
+export function isConsultationCall(data: unknown): boolean {
+  return field(data, 'kind') === 'call' && consultationIdOf(data) !== null;
+}
+
 /** `link` is the website path: on the row itself, or as `url` in a push. */
 export function notificationTarget(data: unknown, link?: string | null): string | null {
   const screen = field(data, 'screen');
@@ -41,6 +54,9 @@ export function notificationTarget(data: unknown, link?: string | null): string 
   // Rows from before `data` existed, and everything that is not an order.
   const url = field(data, 'url');
   const path = link ?? (typeof url === 'string' ? url : '');
+  const consultation = CONSULTATION.exec(path)?.[1];
+  // The room asks before it joins: a tap must not turn on the microphone.
+  if (consultation) return isUuid(consultation) ? `/consultation/${consultation}` : '/consultations';
   const [, section, id] = /^\/lawyer-dashboard(?:\/([a-z-]+))?(?:\/([^/?#]+))?/.exec(path) ?? [];
   if (section === 'documents') return isUuid(id) ? `/orders/${id}` : '/documents';
   if (section === 'consultations') return '/consultations';

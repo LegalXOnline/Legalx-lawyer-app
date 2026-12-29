@@ -1,15 +1,14 @@
 import { useCallback, useMemo } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Text, StyleSheet } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { getClientFiles } from '@services/orderRoom.service';
 import type { ClientFile } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
-import { Card } from '@shared/components/primitives/Card';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { dateTime } from '@shared/format';
 import { useAction } from '@shared/hooks/useAction';
@@ -48,16 +47,16 @@ function Files({ orderId, onBack }: OrderRouteProps) {
       {data && error ? <StaleNotice error={error} /> : null}
       {opening.error ? <Notice text={opening.error} /> : null}
       {!data ? (
-        error ? <LoadFailure error={error} what="the files" onRetry={() => void files.load()} /> : <LoadingIndicator />
+        error ? <LoadFailure error={error} what="the files" onRetry={() => void files.load()} /> : <ListSkeleton />
       ) : data.length === 0 ? (
         <EmptyState icon="document" title="No files yet" message="Files the client sends in the chat are listed here." />
       ) : (
         <>
-          <Card>
+          <View>
             {data.map((f) => (
               <LinkRow key={f.messageId} icon="document" title={f.name} detail={dateTime(f.createdAt)} onPress={() => open(f)} />
             ))}
-          </Card>
+          </View>
           <Text style={styles.hint}>Open files only if you expect them. Their contents are not checked by LegalX.</Text>
         </>
       )}
@@ -66,5 +65,5 @@ function Files({ orderId, onBack }: OrderRouteProps) {
 }
 
 const styles = StyleSheet.create({
-  hint: { ...Typography.bodySmall, color: LX.inkMuted },
+  hint: { ...Typography.bodyMedium, color: LX.inkMuted },
 });

@@ -8,14 +8,16 @@ import { getOrder } from '@services/orders.service';
 import type { Deliverable } from '@services/models';
 import type { UploadFile } from '@services/upload';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
 import { Button } from '@shared/components/primitives/Button';
-import { Card } from '@shared/components/primitives/Card';
+import { Icon } from '@shared/components/primitives/Icon';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { ProgressBar } from '@shared/components/primitives/ProgressBar';
 import { dateTime } from '@shared/format';
+import { successTap } from '@shared/haptics';
 import { useAction } from '@shared/hooks/useAction';
 import { useBackGuard } from '@shared/hooks/useBackGuard';
 import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
@@ -84,6 +86,7 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
       setFailed(!result.ok);
       if (result.ok) {
         setDone(true);
+        successTap();
         setPicked(null);
       }
       await Promise.all([state.load(), orders.load()]);
@@ -101,45 +104,55 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
   if (!data) {
     return (
       <Screen title="Deliver" onBack={onBack}>
-        {error ? <LoadFailure error={error} what="this order" onRetry={() => void state.load()} /> : <LoadingIndicator />}
+        {error ? <LoadFailure error={error} what="this order" onRetry={() => void state.load()} /> : <ListSkeleton />}
       </Screen>
     );
   }
 
   const { deliverables, room } = data;
   const uploading = sending.busy;
+  const canDeliver = room.actions.deliver || uploading;
+  const footer = canDeliver ? (
+    <>
+      {picking.error ? <Notice text={picking.error} /> : null}
+      {sending.error ? <Notice text={sending.error} /> : null}
+      {picked ? <Button label={failed ? 'Try again' : 'Deliver to client'} onPress={send} loading={uploading} full /> : null}
+      {uploading ? null : (
+        <Button label={picked ? 'Choose another file' : 'Choose file'} variant={picked ? 'secondary' : 'primary'} onPress={choose} loading={picking.busy} full />
+      )}
+    </>
+  ) : null;
   return (
-    <Screen title="Deliver" onBack={uploading ? ignore : onBack} refreshing={refreshing} onRefresh={uploading ? undefined : onRefresh}>
+    <Screen
+      title="Deliver"
+      onBack={uploading ? ignore : onBack}
+      refreshing={refreshing}
+      onRefresh={uploading ? undefined : onRefresh}
+      footer={footer}
+    >
       {error ? <StaleNotice error={error} /> : null}
       {done ? <Notice text="Delivered. The client has been asked to review it." tone="success" /> : null}
 
-      {room.actions.deliver || uploading ? (
-        <Card>
-          <Text style={styles.heading}>The finished document</Text>
-          <Text style={styles.body}>One PDF, JPG or PNG, up to 15 MB. The client is told as soon as it arrives.</Text>
-          <View style={styles.form}>
-            {picked ? (
-              <Text style={styles.file}>
-                {picked.file.name}
-                {picked.size === null ? '' : ` (${fileSize(picked.size)})`}
-              </Text>
-            ) : null}
-            {uploading ? (
-              <View style={styles.progress}>
-                <ProgressBar value={progress} />
-                <Text style={styles.body}>
-                  {progress < 1 ? `Uploading ${Math.round(progress * 100)}%. Keep the app open.` : 'Finishing…'}
-                </Text>
+      {canDeliver ? (
+        <Section title="The finished document" hint="One PDF, JPG or PNG, up to 15 MB. The client is told as soon as it arrives.">
+          {picked ? (
+            <View style={styles.file}>
+              <Icon name="document" size={22} color={LX.goldText} />
+              <View style={styles.fileText}>
+                <Text style={styles.fileName}>{picked.file.name}</Text>
+                {picked.size === null ? null : <Text style={styles.body}>{fileSize(picked.size)}</Text>}
               </View>
-            ) : null}
-            {picking.error ? <Notice text={picking.error} /> : null}
-            {sending.error ? <Notice text={sending.error} /> : null}
-            {picked ? <Button label={failed ? 'Try again' : 'Deliver to client'} onPress={send} loading={uploading} full /> : null}
-            {uploading ? null : (
-              <Button label={picked ? 'Choose another file' : 'Choose file'} variant={picked ? 'secondary' : 'primary'} onPress={choose} loading={picking.busy} full />
-            )}
-          </View>
-        </Card>
+            </View>
+          ) : null}
+          {uploading ? (
+            <View style={styles.progress}>
+              <ProgressBar value={progress} />
+              <Text style={styles.body}>
+                {progress < 1 ? `Uploading ${Math.round(progress * 100)}%. Keep the app open.` : 'Finishing…'}
+              </Text>
+            </View>
+          ) : null}
+        </Section>
       ) : done ? null : (
         <Notice
           tone="info"
@@ -153,25 +166,26 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
         />
       )}
 
-      <Card>
-        <Text style={styles.heading}>Delivered so far</Text>
+      <Section title="Delivered so far">
         {opening.error ? <Notice text={opening.error} /> : null}
         {deliverables.length === 0 ? (
           <Text style={styles.body}>Nothing yet.</Text>
         ) : (
-          deliverables.map((d) => (
-            <LinkRow key={d.id} icon="document" title={d.fileName} detail={`${fileSize(d.sizeBytes)} • ${dateTime(d.createdAt)}`} onPress={() => open(d)} />
-          ))
+          <View>
+            {deliverables.map((d) => (
+              <LinkRow key={d.id} icon="document" title={d.fileName} detail={`${fileSize(d.sizeBytes)} • ${dateTime(d.createdAt)}`} onPress={() => open(d)} />
+            ))}
+          </View>
         )}
-      </Card>
+      </Section>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  heading: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
   body: { ...Typography.bodyMedium, color: LX.inkMuted },
-  form: { marginTop: Spacing.lg, gap: Spacing.md },
-  file: { ...Typography.bodyMedium, color: LX.ink, fontWeight: '600' },
+  file: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  fileText: { flex: 1, gap: 2 },
+  fileName: { ...Typography.body, color: LX.ink },
   progress: { gap: Spacing.sm },
 });

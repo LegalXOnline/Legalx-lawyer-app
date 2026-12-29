@@ -28,5 +28,5 @@ export function StaleNotice({ error }: { error: LoadError }) {
 const styles = StyleSheet.create({
   notice: { backgroundColor: LX.warningSoft, borderRadius: Radii.sm, padding: Spacing.md, gap: 2 },
   title: { ...Typography.label, color: LX.onWarningSoft },
-  body: { ...Typography.bodySmall, color: LX.ink },
+  body: { ...Typography.bodyMedium, color: LX.ink },
 });

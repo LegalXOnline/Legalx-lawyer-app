@@ -2,28 +2,28 @@ import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { eventOf, orderIdOf } from '@features/notifications/target';
 import { useWork } from '@providers/WorkProvider';
 import type { RoomMessage } from '@services/models';
 import { setOpenChat } from '@services/push.service';
+import { Bubble, PendingBubble } from '@shared/components/chat/Bubble';
+import { Composer } from '@shared/components/chat/Composer';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { ErrorState } from '@shared/components/feedback/ErrorState';
 import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
 import { Screen } from '@shared/components/layout/Screen';
-import { Icon } from '@shared/components/primitives/Icon';
-import type { IconName } from '@shared/components/primitives/Icon';
-import { ProgressBar } from '@shared/components/primitives/ProgressBar';
+import { IconButton } from '@shared/components/primitives/IconButton';
 import { dateTime } from '@shared/format';
 import { useAction } from '@shared/hooks/useAction';
 import { useFocusPoll } from '@shared/hooks/useFocusPoll';
 import { useKeyboardHeight } from '@shared/hooks/useKeyboardHeight';
 import { useResource } from '@shared/hooks/useResource';
 import { openFile } from '@shared/openFile';
-import { LX, Layout, Radii, Spacing, Typography } from '@theme';
+import { LX, Layout, Spacing, Typography } from '@theme';
 
 import { OrderRoute } from './OrderRoute';
 import type { OrderRouteProps } from './OrderRoute';
@@ -47,7 +47,6 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
   const orderNumber = useResource(orders).data?.find((o) => o.id === orderId)?.orderNumber;
   const notifications = useResource(feed).data;
 
-  const [draft, setDraft] = useState('');
   const attaching = useAction();
   const opening = useAction();
   const [focused, setFocused] = useState(false);
@@ -92,12 +91,6 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
     [view.outbox, view.messages],
   );
 
-  const send = () => {
-    if (!draft.trim()) return;
-    void chat.sendText(draft);
-    setDraft('');
-  };
-
   const attach = () =>
     void attaching.run(async () => {
       const picked = await pickFile();
@@ -130,8 +123,8 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
       flush
       headerRight={
         <View style={styles.headerActions}>
-          <RoundButton icon="document" label="Client files" onPress={() => go('files')} />
-          {view.readOnly ? null : <RoundButton icon="phone" label="Call the client" onPress={() => go('call')} />}
+          <IconButton icon="document" label="Client files" onPress={() => go('files')} />
+          {view.readOnly ? null : <IconButton icon="phone" label="Call the client" onPress={() => go('call')} />}
         </View>
       }
     >
@@ -165,9 +158,15 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
             ListFooterComponent={view.loadingOlder ? <ActivityIndicator color={LX.gold} /> : null}
             renderItem={({ item }) =>
               'sent' in item ? (
-                <Bubble message={item.sent} read={view.otherLastReadSeq >= item.sent.seq} onOpen={() => open(item.sent)} />
+                <Bubble
+                  mine={item.sent.mine}
+                  body={item.sent.body}
+                  fileName={item.sent.attachment?.name}
+                  meta={`${dateTime(item.sent.createdAt)}${item.sent.mine ? (view.otherLastReadSeq >= item.sent.seq ? ' • Read' : ' • Sent') : ''}`}
+                  onOpen={() => open(item.sent)}
+                />
               ) : (
-                <Pending
+                <PendingBubble
                   item={item.pending}
                   onRetry={() => void chat.retry(item.key)}
                   onDiscard={() => chat.discard(item.key)}
@@ -196,94 +195,10 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
         {view.readOnly ? (
           <Text style={styles.closed}>This order is closed. Messages can only be read.</Text>
         ) : (
-          <View style={styles.composer}>
-            <RoundButton icon="paperclip" label="Attach a PDF, JPG or PNG" onPress={attach} disabled={attaching.busy || !view.loaded} />
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Write a message"
-              placeholderTextColor={LX.inkFaint}
-              style={styles.input}
-              multiline
-              maxLength={4000}
-              accessibilityLabel="Message"
-            />
-            <RoundButton icon="send" label="Send" onPress={send} disabled={!draft.trim() || !view.loaded} filled />
-          </View>
+          <Composer onSend={(text) => void chat.sendText(text)} onAttach={attach} attaching={attaching.busy} disabled={!view.loaded} />
         )}
       </View>
     </Screen>
-  );
-}
-
-function Bubble({ message, read, onOpen }: { message: RoomMessage; read: boolean; onOpen: () => void }) {
-  const { mine, attachment } = message;
-  const ink = mine ? styles.inkMine : styles.inkTheirs;
-  return (
-    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
-      {message.body ? <Text style={[styles.text, ink]} selectable>{message.body}</Text> : null}
-      {attachment ? (
-        <Pressable style={styles.file} onPress={onOpen} accessibilityRole="button" accessibilityLabel={`Open ${attachment.name}`}>
-          <Icon name="document" size={18} color={mine ? LX.onGoldSoft : LX.ink} />
-          <Text style={[styles.text, ink, styles.fileName]} numberOfLines={2}>{attachment.name}</Text>
-        </Pressable>
-      ) : null}
-      <Text style={styles.meta}>
-        {dateTime(message.createdAt)}
-        {mine ? (read ? ' • Read' : ' • Sent') : ''}
-      </Text>
-    </View>
-  );
-}
-
-function Pending({ item, onRetry, onDiscard }: { item: Outgoing; onRetry: () => void; onDiscard: () => void }) {
-  return (
-    <View style={[styles.bubble, styles.mine, styles.pending]}>
-      <Text style={[styles.text, styles.inkMine]}>{item.text ?? item.file?.name}</Text>
-      {item.progress !== null ? <ProgressBar value={item.progress} /> : null}
-      {item.status === 'failed' ? (
-        <>
-          <Text style={styles.failed} accessibilityRole="alert">Not sent. {item.error}</Text>
-          <View style={styles.pendingActions}>
-            <Pressable onPress={onRetry} hitSlop={10} accessibilityRole="button">
-              <Text style={styles.link}>Try again</Text>
-            </Pressable>
-            <Pressable onPress={onDiscard} hitSlop={10} accessibilityRole="button">
-              <Text style={styles.discard}>Discard</Text>
-            </Pressable>
-          </View>
-        </>
-      ) : (
-        <Text style={styles.meta}>{item.progress !== null ? 'Uploading…' : 'Sending…'}</Text>
-      )}
-    </View>
-  );
-}
-
-function RoundButton({
-  icon,
-  label,
-  onPress,
-  disabled,
-  filled,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  disabled?: boolean;
-  filled?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.round, filled && styles.roundFilled, disabled && styles.roundOff]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: !!disabled }}
-    >
-      <Icon name={icon} size={20} color={filled ? LX.onGold : LX.ink} />
-    </Pressable>
   );
 }
 
@@ -292,52 +207,7 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   headerActions: { flexDirection: 'row', gap: Spacing.xs },
   list: { paddingHorizontal: Layout.screenPaddingH, paddingVertical: Spacing.md, gap: Spacing.sm },
-  bubble: { maxWidth: '84%', borderRadius: Radii.card, padding: Spacing.md, gap: Spacing.xs, borderWidth: 1 },
-  mine: { alignSelf: 'flex-end', backgroundColor: LX.goldSoft, borderColor: 'transparent' },
-  theirs: { alignSelf: 'flex-start', backgroundColor: LX.surface, borderColor: LX.border },
-  pending: { minWidth: '50%' },
-  text: { ...Typography.bodyMedium },
-  inkMine: { color: LX.onGoldSoft },
-  inkTheirs: { color: LX.ink },
-  file: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 32 },
-  fileName: { flexShrink: 1, textDecorationLine: 'underline' },
-  meta: { ...Typography.bodySmall, color: LX.inkMuted },
-  failed: { ...Typography.bodySmall, color: LX.onDangerSoft },
-  pendingActions: { flexDirection: 'row', gap: Spacing.xl },
-  link: { ...Typography.label, color: LX.goldText },
-  discard: { ...Typography.label, color: LX.inkMuted },
   stale: { ...Typography.bodySmall, color: LX.onWarningSoft, textAlign: 'center', padding: Spacing.sm },
   notice: { paddingHorizontal: Layout.screenPaddingH, paddingBottom: Spacing.sm },
   closed: { ...Typography.bodyMedium, color: LX.inkMuted, textAlign: 'center', padding: Spacing.lg },
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: LX.border,
-  },
-  input: {
-    flex: 1,
-    minHeight: Layout.minTapTarget,
-    maxHeight: 130,
-    ...Typography.bodyMedium,
-    color: LX.ink,
-    backgroundColor: LX.surfaceSunken,
-    borderRadius: Radii.input,
-    borderWidth: 1,
-    borderColor: LX.border,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-  },
-  round: {
-    width: Layout.minTapTarget,
-    height: Layout.minTapTarget,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  roundFilled: { backgroundColor: LX.gold },
-  roundOff: { opacity: 0.4 },
 });

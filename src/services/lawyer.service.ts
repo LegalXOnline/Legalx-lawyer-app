@@ -25,38 +25,49 @@ export interface LawyerMe {
   is_online: boolean;
   /** Whether a client can reach them right now (read-only — never seed the toggle from it). */
   online: boolean;
-  profile: Record<string, unknown> | null;
+  profile: {
+    name?: string;
+    initials?: string;
+    /** A path on the backend, which signs the picture afresh each time. */
+    avatarUrl?: string | null;
+    barNumber?: string | null;
+    bio?: string | null;
+  } | null;
 }
 
 export interface LawyerStats {
   consultationsThisMonth: number;
   totalHandled: number;
   minutesThisMonth: number;
+  /** Before the platform fee and TDS. */
   earnedThisMonth: number;
+  /** After both. */
+  netThisMonth: number;
   avgRating: number | null;
   reviewCount: number;
 }
 
+/**
+ * The fields this app edits. The bank account is not among them: it is replaced
+ * whole through payouts.service.ts, never a field at a time.
+ */
 export interface LawyerSettings {
   firstName: string;
   lastName: string;
   bio: string | null;
   firmName: string | null;
+  /** A storage path, not a link. */
   profilePhotoUrl: string | null;
   languages: string[];
   courtsPracticed: string[];
   linkedinUrl: string | null;
-  websiteUrl: string | null;
   draftingEnabled: boolean;
   verificationEnabled: boolean;
-  consultationEnabled: boolean;
+  /** Empty means consultations are switched off. */
   consultationTypes: ('chat' | 'voice' | 'video')[];
   feeChat: number;
   feeVoice: number;
   feeVideo: number;
-  bankAccountName: string | null;
-  bankIfsc: string | null;
-  bankName: string | null;
   upiId: string | null;
   gstNumber: string | null;
   panNumber: string | null;
@@ -69,30 +80,22 @@ export type LawyerDocType =
   | 'bar_id_back'
   | 'govt_id';
 
-export async function getLawyerMe(): Promise<LawyerMe | null> {
-  try {
-    return await api<LawyerMe>('/api/lawyers/me');
-  } catch {
-    return null;
-  }
+export function getLawyerMe(): Promise<LawyerMe> {
+  return api('/api/lawyers/me');
 }
 
-export async function getLawyerStats(): Promise<LawyerStats | null> {
-  try {
-    return await api<LawyerStats>('/api/lawyers/me/stats');
-  } catch {
-    return null;
-  }
+export function getLawyerStats(): Promise<LawyerStats> {
+  return api('/api/lawyers/me/stats');
 }
 
-export async function getLawyerSettings(): Promise<LawyerSettings | null> {
-  try {
-    return await api<LawyerSettings>('/api/lawyers/settings');
-  } catch {
-    return null;
-  }
+export function getLawyerSettings(): Promise<LawyerSettings> {
+  return api('/api/lawyers/settings');
 }
 
+/**
+ * Saves only the fields given. `draftingEnabled` and `verificationEnabled` must
+ * travel together: the server reads a missing one as switched off.
+ */
 export async function updateLawyerSettings(data: Partial<LawyerSettings>): Promise<void> {
   await api('/api/lawyers/settings', { method: 'PATCH', body: data });
 }

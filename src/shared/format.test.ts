@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { formatPaise } from './format.ts';
+import { formatPaise, rupees } from './format.ts';
 
 test('paise are shown as rupees with Indian grouping', () => {
   assert.equal(formatPaise(9900), '₹99');
@@ -25,4 +25,11 @@ test('a missing amount is a dash, never ₹0', () => {
 
 test('a negative amount keeps its sign outside the symbol', () => {
   assert.equal(formatPaise(-150000), '-₹1,500');
+});
+
+test('rupee amounts show paise as two digits or not at all', () => {
+  assert.equal(rupees(8450.5), '₹8,450.50');
+  assert.equal(rupees(125000), '₹1,25,000');
+  assert.equal(rupees(99.999), '₹100');
+  assert.equal(rupees(null), '—');
 });

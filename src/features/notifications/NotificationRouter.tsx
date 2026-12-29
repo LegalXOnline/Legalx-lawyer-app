@@ -4,7 +4,7 @@ import type { Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { isInCall } from '@features/room/voiceEngine';
+import { isInCall } from '@features/calls/callEngine';
 import { useAuth } from '@providers/AuthProvider';
 import { getCall } from '@services/orderRoom.service';
 

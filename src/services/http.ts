@@ -14,13 +14,22 @@ export class ApiError extends Error {
   readonly code?: string;
   /** Per-field messages from a validation failure. */
   readonly details?: Record<string, string[]>;
+  /** The whole answer, for the refusals that carry numbers with them. */
+  readonly body?: Record<string, unknown>;
 
-  constructor(message: string, status: number, code?: string, details?: Record<string, string[]>) {
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    details?: Record<string, string[]>,
+    body?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.body = body;
   }
 }
 
@@ -114,7 +123,13 @@ export function createApiClient(deps: ApiDeps) {
     if (!res.ok) {
       const payload = data as ErrorPayload | null;
       const message = firstFieldError(payload) ?? payload?.error ?? fallbackMessage(res.status);
-      throw new ApiError(message, res.status, payload?.code, payload?.details);
+      throw new ApiError(
+        message,
+        res.status,
+        payload?.code,
+        payload?.details,
+        payload && typeof payload === 'object' ? { ...payload } : undefined,
+      );
     }
     // A 200 carrying a proxy's HTML page must not reach a screen as "no data".
     if (res.text && data === undefined) throw new ApiError(fallbackMessage(500), res.status);

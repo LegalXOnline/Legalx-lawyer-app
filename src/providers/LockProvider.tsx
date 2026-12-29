@@ -1,10 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
 
-import { LX, Spacing, Typography, Radii } from '@theme';
+import { Button } from '@shared/components/primitives/Button';
+import { LX, Spacing, Typography } from '@theme';
+import { useIncoming } from './IncomingProvider';
 
 /**
  * Optional biometric lock.
@@ -22,11 +25,15 @@ interface LockState {
   /** The user's setting. */
   enabled: boolean;
   setEnabled: (on: boolean) => Promise<void>;
+  /** The cover is up. Anything drawn above it must stay away. */
+  locked: boolean;
 }
 
 const Ctx = createContext<LockState | null>(null);
 
 export function LockProvider({ children }: { children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const ringing = useIncoming().call !== null;
   const [available, setAvailable] = useState(false);
   const [enabled, setEnabledState] = useState(false);
   const [locked, setLocked] = useState(false);
@@ -112,24 +119,32 @@ export function LockProvider({ children }: { children: ReactNode }) {
     setEnabledState(on);
   }, []);
 
-  const value = useMemo(() => ({ available, enabled, setEnabled }), [available, enabled, setEnabled]);
+  const value = useMemo(() => ({ available, enabled, setEnabled, locked }), [available, enabled, setEnabled, locked]);
 
   return (
     <Ctx.Provider value={value}>
-      {children}
-      {locked && (
-        <View style={styles.cover}>
-          <Text style={styles.brand}>LegalX</Text>
-          <Text style={styles.sub}>for Advocates</Text>
-          {authenticating ? (
-            <ActivityIndicator color={LX.gold} style={{ marginTop: Spacing.xxl }} />
-          ) : (
-            <Pressable style={styles.btn} onPress={() => void authenticate()}>
-              <Text style={styles.btnText}>Unlock</Text>
-            </Pressable>
-          )}
+      {/* Covered means covered: a screen reader must not read what is behind it. */}
+      <View
+        style={styles.app}
+        accessibilityElementsHidden={locked}
+        importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
+      >
+        {children}
+      </View>
+      {locked ? (
+        <View style={[styles.cover, { paddingBottom: insets.bottom + Spacing.xxl }]} accessibilityViewIsModal>
+          <View style={styles.middle}>
+            <Text style={styles.brand}>LegalX</Text>
+            <Text style={styles.sub}>for Advocates</Text>
+            {ringing ? (
+              <Text style={styles.ringing} accessibilityLiveRegion="assertive">
+                A client is calling. Unlock to answer.
+              </Text>
+            ) : null}
+          </View>
+          <Button label="Unlock" onPress={() => void authenticate()} loading={authenticating} full />
         </View>
-      )}
+      ) : null}
     </Ctx.Provider>
   );
 }
@@ -141,24 +156,10 @@ export function useLock(): LockState {
 }
 
 const styles = StyleSheet.create({
-  cover: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: LX.bg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  brand: { ...Typography.display, color: LX.goldText },
-  sub: { ...Typography.body, color: LX.inkMuted, marginTop: Spacing.xs },
-  btn: {
-    marginTop: Spacing.xxxl,
-    backgroundColor: LX.gold,
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.md,
-    borderRadius: Radii.button,
-  },
-  btnText: { ...Typography.label, color: LX.onGold, fontWeight: '700' },
+  app: { flex: 1 },
+  cover: { ...StyleSheet.absoluteFill, backgroundColor: LX.bg, paddingHorizontal: Spacing.xl },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  brand: { ...Typography.hero, color: LX.goldText },
+  sub: { ...Typography.body, color: LX.inkMuted },
+  ringing: { ...Typography.h2, color: LX.ink, marginTop: Spacing.xxl, textAlign: 'center' },
 });

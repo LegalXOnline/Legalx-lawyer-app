@@ -1,13 +1,14 @@
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 
-import { LX, Radii, Spacing, Typography } from '@theme';
+import { selectionTap } from '@shared/haptics';
+import { LX, Layout, Radii, Spacing, Typography } from '@theme';
 
 export interface SegmentOption<T extends string> {
   key: T;
   label: string;
 }
 
-/** A horizontal segmented control (used for the Consultations / Documents filters). */
+/** Tabs within a screen. Scrolls sideways when they do not all fit. */
 export function SegmentedTabs<T extends string>({
   options,
   value,
@@ -24,14 +25,21 @@ export function SegmentedTabs<T extends string>({
       style={styles.scroller}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.track}
+      accessibilityRole="tablist"
     >
       {options.map((o) => {
         const active = o.key === value;
         return (
           <Pressable
             key={o.key}
-            onPress={() => onChange(o.key)}
-            style={[styles.tab, active && styles.tabActive]}
+            onPress={() => {
+              if (active) return;
+              selectionTap();
+              onChange(o.key);
+            }}
+            style={({ pressed }) => [styles.tab, active && styles.tabActive, pressed && styles.pressed]}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
           >
             <Text style={[styles.label, active && styles.labelActive]}>{o.label}</Text>
           </Pressable>
@@ -43,20 +51,18 @@ export function SegmentedTabs<T extends string>({
 
 const styles = StyleSheet.create({
   scroller: { flexGrow: 0 },
-  track: {
-    gap: Spacing.xs,
-    padding: Spacing.xs,
-    backgroundColor: LX.surfaceSunken,
-    borderRadius: Radii.sm,
-    borderWidth: 1,
-    borderColor: LX.border,
-  },
+  track: { gap: Spacing.xs },
   tab: {
+    minHeight: Layout.minTapTarget,
+    minWidth: Layout.minTapTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.sm - 2,
+    borderRadius: Radii.pill,
   },
-  tabActive: { backgroundColor: LX.gold },
+  // Tonal, not solid: solid gold is kept for the screen's main action.
+  tabActive: { backgroundColor: LX.goldSoft },
+  pressed: { opacity: 0.7 },
   label: { ...Typography.label, color: LX.inkMuted },
-  labelActive: { color: LX.onGold, fontWeight: '700' },
+  labelActive: { color: LX.onGoldSoft },
 });

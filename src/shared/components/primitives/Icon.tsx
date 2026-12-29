@@ -29,7 +29,13 @@ export type IconName =
   | 'paperclip'
   | 'send'
   | 'upload'
-  | 'edit';
+  | 'edit'
+  | 'close'
+  | 'phone-off'
+  | 'video-off'
+  | 'flip'
+  | 'bank'
+  | 'clock';
 
 interface IconProps {
   name: IconName;
@@ -109,6 +115,21 @@ export function Icon({ name, size = 22, color = LX.ink, strokeWidth = 2 }: IconP
       {name === 'send' && <Path d="M12 19V5M5 12l7-7 7 7" {...common} />}
       {name === 'upload' && <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" {...common} />}
       {name === 'edit' && <Path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" {...common} />}
+      {name === 'close' && <Path d="M18 6 6 18M6 6l12 12" {...common} />}
+      {name === 'phone-off' && (
+        <Path d="M2.5 14.5c-1-1-1-2.600 0-3.600 5.200-5.200 13.800-5.200 19 0 1 1 1 2.600 0 3.600l-1.200 1.200a1.500 1.500 0 0 1-2 .1l-2.300-1.800a1.500 1.500 0 0 1-.500-1.500l.300-1.300a11.500 11.500 0 0 0-6.600 0l.300 1.300a1.500 1.500 0 0 1-.500 1.500l-2.300 1.800a1.500 1.500 0 0 1-2-.1z" {...common} />
+      )}
+      {name === 'video-off' && (
+        <Path d="M2 2l20 20M10.700 5H14a2 2 0 0 1 2 2v3.300l1 .7 6-4v10M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h1" {...common} />
+      )}
+      {name === 'flip' && <Path d="M20 7h-9a7 7 0 0 0-7 7M17 4l3 3-3 3M4 17h9a7 7 0 0 0 7-7M7 20l-3-3 3-3" {...common} />}
+      {name === 'bank' && <Path d="M3 10l9-6 9 6M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M3 21h18" {...common} />}
+      {name === 'clock' && (
+        <>
+          <Circle cx="12" cy="12" r="9" {...common} />
+          <Path d="M12 7v5l3 2" {...common} />
+        </>
+      )}
       {name === 'inbox' && (
         <Path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" {...common} />
       )}

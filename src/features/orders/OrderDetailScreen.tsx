@@ -8,20 +8,22 @@ import { getRoom } from '@services/orderRoom.service';
 import { acceptOrder, declineOrder, getOrder, startOrder } from '@services/orders.service';
 import { ErrorState } from '@shared/components/feedback/ErrorState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Button } from '@shared/components/primitives/Button';
-import { Card } from '@shared/components/primitives/Card';
+import { Row } from '@shared/components/primitives/Row';
 import { mayHaveLanded, messageOf, statusOf } from '@shared/errors';
 import { dateTime, formatPaise } from '@shared/format';
 import { useFocusPoll } from '@shared/hooks/useFocusPoll';
 import { useNow, usePullToRefresh, useResource } from '@shared/hooks/useResource';
 import { createResource, createSubmitGate } from '@shared/resource';
+import { toast } from '@shared/toast';
 import { LX, Spacing, Typography } from '@theme';
 
-import { DeclineCard } from './DeclineCard';
+import { DeclineForm } from './DeclineForm';
 import { RoomCard } from './RoomCard';
 import {
   acceptCountdown,
@@ -85,6 +87,7 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
     setActionError(null);
     try {
       const { order } = await send();
+      toast(action === 'accept' ? 'Order accepted' : 'Work started');
       orders.mutate((list) => replaceOrder(list, order));
       detail.mutate((d) => ({ ...d, order: { ...d.order, ...order } }));
     } catch (err) {
@@ -127,18 +130,16 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
 
   if (declined) {
     return (
-      <Screen title="Order declined" onBack={onBack}>
-        <Card>
-          <Text style={styles.heading}>You declined this order</Text>
-          <Text style={styles.body}>
-            {declined === 'offered'
-              ? 'It is now open to other lawyers. The client has been told your reason.'
-              : 'It has been cancelled and the client is being refunded. They have been told your reason.'}
-          </Text>
-          <View style={styles.actions}>
-            <Button label="Back to orders" onPress={() => router.replace('/(tabs)/documents')} full />
-          </View>
-        </Card>
+      <Screen
+        title="Order declined"
+        onBack={onBack}
+        footer={<Button label="Back to orders" onPress={() => router.replace('/(tabs)/documents')} full />}
+      >
+        <Text style={styles.body}>
+          {declined === 'offered'
+            ? 'It is now open to other lawyers. The client has been told your reason.'
+            : 'It has been cancelled and the client is being refunded. They have been told your reason.'}
+        </Text>
       </Screen>
     );
   }
@@ -151,7 +152,7 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
     return (
       <Screen title="Order" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh}>
         {!error ? (
-          <LoadingIndicator />
+          <ListSkeleton />
         ) : notMine ? (
           <ErrorState title="This order is not in your queue" message="It may have been removed or assigned elsewhere." />
         ) : (
@@ -164,6 +165,67 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
   const { order, timeline } = snapshot.data;
   const actions = lawyerActions(order.status);
   const countdown = order.status === 'new' ? acceptCountdown(order.acceptDeadline, now) : null;
+  const accepting = actions.includes('accept');
+
+  if (accepting && answering === 'decline') {
+    return (
+      <DeclineForm
+        busy={acting === 'decline'}
+        error={actionError}
+        onDecline={(reason) => void decline(reason)}
+        onCancel={() => {
+          setActionError(null);
+          setAnswering(null);
+        }}
+      />
+    );
+  }
+
+  let footer = null;
+  if (accepting && answering === 'accept') {
+    footer = (
+      <>
+        <Text style={styles.body}>Once you accept, the client can no longer cancel.</Text>
+        <Button
+          label="Yes, accept"
+          loading={acting === 'accept'}
+          disabled={acting !== null}
+          onPress={() => void run('accept', () => acceptOrder(order.id))}
+          full
+        />
+        <Button label="Not now" variant="secondary" disabled={acting !== null} onPress={() => setAnswering(null)} full />
+      </>
+    );
+  } else if (accepting) {
+    footer = (
+      <>
+        <Button label="Accept order" onPress={() => setAnswering('accept')} full />
+        <Button
+          label="Decline"
+          variant="secondary"
+          onPress={() => {
+            setActionError(null);
+            setAnswering('decline');
+          }}
+          full
+        />
+      </>
+    );
+  } else if (actions.includes('start')) {
+    footer = (
+      <>
+        <Text style={styles.body}>The client will see that work is under way.</Text>
+        <Button
+          label="Start work"
+          loading={acting === 'start'}
+          disabled={acting !== null}
+          onPress={() => void run('start', () => startOrder(order.id))}
+          full
+        />
+      </>
+    );
+  }
+
   return (
     <Screen
       title={serviceTitle(order.serviceSlug, catalogue)}
@@ -171,92 +233,42 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
       onBack={onBack}
       refreshing={refreshing}
       onRefresh={onRefresh}
+      footer={footer}
     >
       {snapshot.error ? <StaleNotice error={snapshot.error} /> : null}
-      {actionError && answering !== 'decline' ? <Notice text={actionError} /> : null}
+      {actionError ? <Notice text={actionError} /> : null}
       {roomSnapshot.data?.underReview ? (
         <Notice text="LegalX is reviewing this order. You can still message and call the client; everything else waits for the decision." tone="info" />
       ) : null}
 
-      <Facts order={order} />
-
-      {actions.includes('accept') && answering === 'decline' ? (
-        <DeclineCard
-          busy={acting === 'decline'}
-          error={actionError}
-          onDecline={(reason) => void decline(reason)}
-          onCancel={() => {
-            setActionError(null);
-            setAnswering(null);
-          }}
-        />
-      ) : actions.includes('accept') ? (
-        <Card>
-          <Text style={styles.heading}>
-            {countdown?.expired ? countdown.label : countdown?.label ? `Accept within: ${countdown.label}` : 'Accept this order?'}
+      {accepting && countdown?.label ? (
+        <View>
+          <Text style={[styles.countdown, countdown.expired && styles.expired]}>
+            {countdown.expired ? countdown.label : `Accept within: ${countdown.label}`}
           </Text>
           <Text style={styles.body}>
-            {countdown?.expired
+            {countdown.expired
               ? 'You can still try, but it may already have gone to another lawyer or been refunded.'
               : 'If you do not answer in time, the order is offered to another lawyer or refunded to the client.'}
           </Text>
-          {answering === 'accept' ? (
-            <View style={styles.actions}>
-              <Text style={styles.body}>Once you accept, the client can no longer cancel.</Text>
-              <Button
-                label="Yes, accept"
-                loading={acting === 'accept'}
-                disabled={acting !== null}
-                onPress={() => void run('accept', () => acceptOrder(order.id))}
-                full
-              />
-              <Button label="Not now" variant="secondary" disabled={acting !== null} onPress={() => setAnswering(null)} full />
-            </View>
-          ) : (
-            <View style={styles.actions}>
-              <Button label="Accept order" onPress={() => setAnswering('accept')} full />
-              <Button
-                label="Decline"
-                variant="secondary"
-                onPress={() => {
-                  setActionError(null);
-                  setAnswering('decline');
-                }}
-                full
-              />
-            </View>
-          )}
-        </Card>
+        </View>
       ) : null}
 
-      {actions.includes('start') ? (
-        <Card>
-          <Text style={styles.heading}>Ready to begin?</Text>
-          <Text style={styles.body}>Starting work lets the client see that it is under way.</Text>
-          <View style={styles.actions}>
-            <Button
-              label="Start work"
-              loading={acting === 'start'}
-              disabled={acting !== null}
-              onPress={() => void run('start', () => startOrder(order.id))}
-              full
-            />
-          </View>
-        </Card>
-      ) : null}
+      <Facts order={order} />
+
+      <Section title={"Client's notes"}>
+        <Text style={order.customerNotes ? styles.notes : styles.body}>
+          {order.customerNotes || 'The client did not add any notes.'}
+        </Text>
+      </Section>
 
       {roomSnapshot.data ? (
         <RoomCard room={roomSnapshot.data} />
       ) : roomSnapshot.error ? (
         <LoadFailure error={roomSnapshot.error} what="the order room" onRetry={() => void room.load()} />
       ) : (
-        <LoadingIndicator />
+        <ListSkeleton />
       )}
-
-      <Card>
-        <Text style={styles.heading}>{"Client's notes"}</Text>
-        <Text style={styles.body}>{order.customerNotes || 'The client did not add any notes.'}</Text>
-      </Card>
 
       <Timeline entries={timeline} />
     </Screen>
@@ -266,20 +278,14 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
 function Timeline({ entries }: { entries: OrderTimelineEntry[] }) {
   if (entries.length === 0) return null;
   return (
-    <Card>
-      <Text style={styles.heading}>History</Text>
-      <View style={styles.facts}>
-        {entries.map((e, i) => (
-          <View key={`${e.createdAt}-${i}`}>
-            <View style={styles.fact}>
-              <Text style={styles.factValue}>{statusLabel(e.status)}</Text>
-              <Text style={styles.factLabel}>{dateTime(e.createdAt)}</Text>
-            </View>
-            {e.note ? <Text style={styles.body}>{e.note}</Text> : null}
-          </View>
-        ))}
-      </View>
-    </Card>
+    <Section title="History">
+      {entries.map((e, i) => (
+        <View key={`${e.createdAt}-${i}`}>
+          <Row label={statusLabel(e.status)} value={dateTime(e.createdAt)} />
+          {e.note ? <Text style={styles.body}>{e.note}</Text> : null}
+        </View>
+      ))}
+    </Section>
   );
 }
 
@@ -295,26 +301,21 @@ function Facts({ order }: { order: OrderDetail }) {
   if (order.cancelledAt) rows.push(['Cancelled', dateTime(order.cancelledAt)]);
 
   return (
-    <Card>
+    <View style={styles.facts}>
       <Badge label={statusLabel(order.status)} tone={statusTone(order.status)} />
-      <View style={styles.facts}>
+      <View>
         {rows.map(([label, value]) => (
-          <View key={label} style={styles.fact}>
-            <Text style={styles.factLabel}>{label}</Text>
-            <Text style={styles.factValue}>{value}</Text>
-          </View>
+          <Row key={label} label={label} value={value} />
         ))}
       </View>
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  heading: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
   body: { ...Typography.bodyMedium, color: LX.inkMuted },
-  actions: { marginTop: Spacing.md, gap: Spacing.sm },
-  facts: { marginTop: Spacing.md, gap: Spacing.sm },
-  fact: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.md },
-  factLabel: { ...Typography.bodyMedium, color: LX.inkMuted },
-  factValue: { ...Typography.bodyMedium, color: LX.ink, fontWeight: '600', flexShrink: 1, textAlign: 'right' },
+  notes: { ...Typography.body, color: LX.ink },
+  countdown: { ...Typography.h1, color: LX.warning },
+  expired: { color: LX.danger },
+  facts: { gap: Spacing.sm },
 });

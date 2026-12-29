@@ -1,32 +1,30 @@
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ReactNode } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { IconButton } from '@shared/components/primitives/IconButton';
 import { useKeyboardHeight } from '@shared/hooks/useKeyboardHeight';
-import { Icon } from '@shared/components/primitives/Icon';
 import { LX, Layout, Spacing, Typography } from '@theme';
 
 interface ScreenProps {
   children: ReactNode;
-  /** Large screen title shown in a header band. */
-  title?: string;
+  title: string;
   subtitle?: string;
-  /** Element pinned to the right of the title (e.g. an online toggle). */
+  /** Element at the right of the title. */
   headerRight?: ReactNode;
   /** Shows a back button before the title (screens pushed over the tabs). */
   onBack?: () => void;
-  /** Scrollable body (default true). Set false for screens that own their list. */
+  /** Set false for screens that own their list. */
   scroll?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
-  /** Remove the default horizontal padding (for edge-to-edge lists). */
+  /** No side padding, for edge-to-edge lists. */
   flush?: boolean;
+  /** The screen's main action, kept at the thumb instead of scrolling away. */
+  footer?: ReactNode;
 }
 
-/**
- * The standard screen shell: safe-area top inset, dark ground, an optional
- * title header, and pull-to-refresh. The bottom inset is left to the tab bar.
- */
+/** The standard screen: title, body, and the main action at the bottom. */
 export function Screen({
   children,
   title,
@@ -37,81 +35,75 @@ export function Screen({
   refreshing,
   onRefresh,
   flush,
+  footer,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
   // Android no longer shrinks the window for the keyboard; without this the last
-  // fields and the button under them cannot be scrolled into view.
+  // fields and the button under them cannot be reached.
   const keyboard = useKeyboardHeight();
-
-  const header = title ? (
-    <View style={[styles.header, flush && styles.headerFlush]}>
-      {onBack ? (
-        <Pressable onPress={onBack} hitSlop={8} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
-          <Icon name="chevron-left" color={LX.ink} />
-        </Pressable>
-      ) : null}
-      <View style={styles.headerText}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      </View>
-      {headerRight}
-    </View>
-  ) : null;
-
-  const padding = flush ? undefined : Layout.screenPaddingH;
-
-  if (!scroll) {
-    return (
-      <View style={[styles.root, { paddingTop: insets.top + Spacing.sm }]}>
-        {header}
-        <View style={{ flex: 1, paddingHorizontal: padding }}>{children}</View>
-      </View>
-    );
-  }
+  const paddingHorizontal = flush ? 0 : Layout.screenPaddingH;
+  // On the tabs the bar below takes the inset; they have neither of these.
+  const bottom = keyboard || (onBack || footer ? insets.bottom : 0);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top + Spacing.sm }]}>
-      {header}
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingHorizontal: padding, paddingBottom: Spacing.xxxl + keyboard },
-        ]}
-        showsVerticalScrollIndicator={false}
-        // So a Save button works on the first tap while the keyboard is open.
-        keyboardShouldPersistTaps="handled"
-        refreshControl={
-          onRefresh ? (
-            <RefreshControl
-              refreshing={!!refreshing}
-              onRefresh={onRefresh}
-              tintColor={LX.gold}
-              colors={[LX.gold]}
-            />
-          ) : undefined
-        }
-      >
-        {children}
-      </ScrollView>
+      <View style={[styles.header, onBack && styles.headerPushed]}>
+        {onBack ? <IconButton icon="chevron-left" label="Back" onPress={onBack} /> : null}
+        <View style={styles.headerText}>
+          <Text style={onBack ? styles.titlePushed : styles.title} accessibilityRole="header">{title}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </View>
+        {headerRight}
+      </View>
+
+      {scroll ? (
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[
+            styles.content,
+            { paddingHorizontal, paddingBottom: Spacing.xxl + (footer ? 0 : bottom) },
+          ]}
+          showsVerticalScrollIndicator={false}
+          // So a Save button works on the first tap while the keyboard is open.
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={!!refreshing}
+                onRefresh={onRefresh}
+                tintColor={LX.gold}
+                colors={[LX.gold]}
+                progressBackgroundColor={LX.surfaceRaised}
+              />
+            ) : undefined
+          }
+        >
+          {children}
+        </ScrollView>
+      ) : (
+        <View style={[styles.fill, { paddingHorizontal }]}>{children}</View>
+      )}
+      {footer ? <View style={[styles.footer, { paddingBottom: Spacing.md + bottom }]}>{footer}</View> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: LX.bg },
+  fill: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
+    gap: Spacing.sm,
+    minHeight: 64,
     paddingHorizontal: Layout.screenPaddingH,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.md,
+    paddingBottom: Spacing.sm,
   },
-  headerFlush: {},
+  headerPushed: { paddingLeft: Spacing.xs },
   headerText: { flex: 1 },
-  back: { width: Layout.minTapTarget, height: Layout.minTapTarget, justifyContent: 'center' },
-  title: { ...Typography.display, fontSize: 26, color: LX.ink },
-  subtitle: { ...Typography.bodySmall, color: LX.inkMuted, marginTop: 2 },
-  content: { gap: Spacing.lg },
+  title: { ...Typography.display, color: LX.ink },
+  titlePushed: { ...Typography.h1, color: LX.ink },
+  subtitle: { ...Typography.bodyMedium, color: LX.inkMuted },
+  content: { gap: Spacing.xxl, paddingTop: Spacing.sm },
+  footer: { paddingHorizontal: Layout.screenPaddingH, paddingTop: Spacing.md, gap: Spacing.sm },
 });

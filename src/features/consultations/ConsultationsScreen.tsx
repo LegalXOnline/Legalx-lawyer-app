@@ -1,142 +1,72 @@
-import { useCallback, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import type { Href } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { View } from 'react-native';
 
-import { Screen } from '@shared/components/layout/Screen';
-import { Card } from '@shared/components/primitives/Card';
-import { Badge } from '@shared/components/primitives/Badge';
-import type { BadgeTone } from '@shared/components/primitives/Badge';
-import { Button } from '@shared/components/primitives/Button';
-import { SegmentedTabs } from '@shared/components/primitives/SegmentedTabs';
+import { useLawyer } from '@providers/LawyerProvider';
+import { getConsultations } from '@services/consultations.service';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
-import {
-  getPortalConsultations,
-  markConsultationComplete,
-} from '@services/consultations.service';
-import type { ConsultStatus, PortalConsultation } from '@services/consultations.service';
-import { dateTime, rupees } from '@shared/format';
-import { LX, Spacing, Typography } from '@theme';
+import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
+import { Screen } from '@shared/components/layout/Screen';
+import { SegmentedTabs } from '@shared/components/primitives/SegmentedTabs';
+import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
+import { createResource } from '@shared/resource';
 
-const TABS: { key: ConsultStatus; label: string }[] = [
-  { key: 'pending', label: 'Pending' },
-  { key: 'upcoming', label: 'Upcoming' },
-  { key: 'active', label: 'Active' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'cancelled', label: 'Cancelled' },
-];
-
-const STATUS_TONE: Record<string, BadgeTone> = {
-  pending: 'warning',
-  upcoming: 'gold',
-  active: 'success',
-  completed: 'neutral',
-  cancelled: 'danger',
-};
+import { ConsultRow } from './ConsultRow';
+import { CONSULT_TABS, TAB_STATUSES } from './consultLogic';
+import type { ConsultTab } from './consultLogic';
 
 export function ConsultationsScreen() {
-  const [tab, setTab] = useState<ConsultStatus>('upcoming');
-  const [items, setItems] = useState<PortalConsultation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const load = useCallback(async (status: ConsultStatus) => {
-    setLoading(true);
-    setItems(await getPortalConsultations(status));
-    setLoading(false);
-  }, []);
+  const router = useRouter();
+  const { presence } = useLawyer();
+  const [tab, setTab] = useState<ConsultTab>('open');
+  const lists = useMemo(
+    () => ({
+      open: listOf('open'),
+      completed: listOf('completed'),
+      cancelled: listOf('cancelled'),
+    }),
+    [],
+  );
+  const list = lists[tab];
+  const { data, error } = useResource(list);
 
   useFocusEffect(
     useCallback(() => {
-      void load(tab);
-    }, [load, tab]),
+      void list.load();
+    }, [list]),
   );
+  const { refreshing, onRefresh } = usePullToRefresh(list.load);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await load(tab);
-    setRefreshing(false);
-  }, [load, tab]);
-
-  const handleComplete = useCallback(
-    (c: PortalConsultation) => {
-      Alert.alert('Mark complete?', `End and complete the consultation with ${c.clientName}.`, [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Mark complete',
-          onPress: async () => {
-            try {
-              await markConsultationComplete(c.id, '');
-              await load(tab);
-            } catch (e) {
-              Alert.alert('Could not complete', e instanceof Error ? e.message : 'Please try again.');
-            }
-          },
-        },
-      ]);
-    },
-    [load, tab],
-  );
-
+  const empty = CONSULT_TABS.find((t) => t.key === tab)!.empty;
   return (
-    <Screen title="Consultations" subtitle="Your client sessions" refreshing={refreshing} onRefresh={onRefresh}>
-      <SegmentedTabs options={TABS} value={tab} onChange={setTab} />
-
-      {loading ? (
-        <LoadingIndicator />
-      ) : items.length === 0 ? (
-        <EmptyState icon="chat" title={`No ${tab} consultations`} message="They will show here as clients book and complete sessions." />
+    <Screen title="Consultations" refreshing={refreshing} onRefresh={onRefresh}>
+      <SegmentedTabs options={CONSULT_TABS} value={tab} onChange={setTab} />
+      {!data ? (
+        error ? <LoadFailure error={error} what="your consultations" onRetry={() => void list.load()} /> : <ListSkeleton />
       ) : (
-        <View style={styles.list}>
-          {items.map((c) => (
-            <Card key={c.id}>
-              <View style={styles.top}>
-                <View style={styles.main}>
-                  <Text style={styles.client} numberOfLines={1}>{c.clientName}</Text>
-                  <View style={styles.meta}>
-                    <Badge label={c.type} tone="gold" />
-                    <Badge label={c.status} tone={STATUS_TONE[c.status] ?? 'neutral'} />
-                  </View>
-                  <Text style={styles.when}>{dateTime(c.scheduledAt)}</Text>
-                </View>
-                <View style={styles.right}>
-                  <Text style={styles.fee}>{rupees(c.fee)}</Text>
-                  <Text style={styles.dur}>{c.durationMin ? `${c.durationMin} min` : 'Per call'}</Text>
-                </View>
-              </View>
-
-              {c.caseNote ? (
-                <View style={styles.note}>
-                  <Text style={styles.noteLabel}>Client&apos;s case note</Text>
-                  <Text style={styles.noteText}>{c.caseNote}</Text>
-                </View>
-              ) : null}
-
-              {c.status === 'active' ? (
-                <View style={styles.action}>
-                  <Button label="Mark complete" variant="secondary" onPress={() => handleComplete(c)} full />
-                </View>
-              ) : null}
-            </Card>
-          ))}
-        </View>
+        <>
+          {error ? <StaleNotice error={error} /> : null}
+          {data.length === 0 ? (
+            <EmptyState
+              icon="chat"
+              title={tab === 'open' ? 'No open consultations' : `No ${tab} consultations`}
+              message={tab === 'open' && presence.known && !presence.online ? 'Go online on the Home tab to take consultations.' : empty}
+            />
+          ) : (
+            <View>
+              {data.map((c) => (
+                <ConsultRow key={c.id} item={c} onPress={() => router.push(`/consultation/${c.id}` as Href)} />
+              ))}
+            </View>
+          )}
+        </>
       )}
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: Spacing.md },
-  top: { flexDirection: 'row', gap: Spacing.md },
-  main: { flex: 1, gap: 6 },
-  meta: { flexDirection: 'row', gap: Spacing.xs },
-  client: { ...Typography.body, color: LX.ink, fontWeight: '700' },
-  when: { ...Typography.bodySmall, color: LX.inkMuted },
-  right: { alignItems: 'flex-end' },
-  fee: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  dur: { ...Typography.bodySmall, color: LX.inkFaint, marginTop: 2 },
-  note: { marginTop: Spacing.md, backgroundColor: LX.surfaceSunken, borderRadius: 10, padding: Spacing.md },
-  noteLabel: { ...Typography.labelSmall, color: LX.inkFaint, textTransform: 'uppercase', marginBottom: 4 },
-  noteText: { ...Typography.bodySmall, color: LX.ink },
-  action: { marginTop: Spacing.md },
-});
+function listOf(tab: ConsultTab) {
+  return createResource(async () => (await Promise.all(TAB_STATUSES[tab].map((s) => getConsultations(s)))).flat());
+}

@@ -14,6 +14,12 @@ export function codeOf(err: unknown): string | null {
   return typeof code === 'string' ? code : null;
 }
 
+/** One value from the refusal's own answer. */
+export function detailOf(err: unknown, key: string): unknown {
+  const body = (err as { body?: unknown } | null)?.body;
+  return typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[key] : undefined;
+}
+
 export function messageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : 'Something went wrong. Please try again.';
 }

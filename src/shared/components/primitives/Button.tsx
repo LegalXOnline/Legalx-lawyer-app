@@ -1,5 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { LX, Radii, Spacing, Typography } from '@theme';
 
@@ -9,68 +8,55 @@ interface ButtonProps {
   disabled?: boolean;
   loading?: boolean;
   variant?: 'primary' | 'secondary' | 'danger';
-  icon?: ReactNode;
   full?: boolean;
 }
 
-/**
- * The one button. `primary` is the gold fill with dark ink — the only place
- * the brand gold is used as a fill (platform rule). `secondary` is an outline;
- * `danger` tints for destructive actions like signing out.
- */
-export function Button({
-  label,
-  onPress,
-  disabled,
-  loading,
-  variant = 'primary',
-  icon,
-  full,
-}: ButtonProps) {
-  const isDisabled = disabled || loading;
-  const palette = {
-    primary: { bg: LX.gold, fg: LX.onGold, border: LX.gold },
-    secondary: { bg: 'transparent', fg: LX.ink, border: LX.borderStrong },
-    danger: { bg: LX.dangerSoft, fg: LX.onDangerSoft, border: 'transparent' },
-  }[variant];
+const PALETTE = {
+  primary: { bg: LX.gold, pressed: LX.goldPressed, fg: LX.onGold, border: LX.gold },
+  secondary: { bg: 'transparent', pressed: LX.surface, fg: LX.ink, border: LX.borderField },
+  danger: { bg: 'transparent', pressed: LX.dangerSoft, fg: LX.onDangerSoft, border: 'transparent' },
+};
 
+/**
+ * The one button. `primary` is the gold fill with dark ink, for the one main
+ * action of a screen. `secondary` is an outline. `danger` is quiet on purpose:
+ * it must be found, not hit by accident.
+ */
+export function Button({ label, onPress, disabled, loading, variant = 'primary', full }: ButtonProps) {
+  const off = !!disabled || !!loading;
+  const palette = PALETTE[variant];
   return (
     <Pressable
-      onPress={isDisabled ? undefined : onPress}
+      onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.base,
         full && styles.full,
-        { backgroundColor: palette.bg, borderColor: palette.border },
-        pressed && !isDisabled && styles.pressed,
-        isDisabled && styles.disabled,
+        { backgroundColor: pressed ? palette.pressed : palette.bg, borderColor: palette.border },
+        off && styles.disabled,
       ]}
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!isDisabled }}
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: off, busy: !!loading }}
     >
-      {loading ? (
-        <ActivityIndicator color={palette.fg} size="small" />
-      ) : (
-        <View style={styles.row}>
-          {icon}
-          <Text style={[styles.label, { color: palette.fg }]}>{label}</Text>
-        </View>
-      )}
+      {/* The label keeps its place while loading, so the button does not change size. */}
+      <Text style={[styles.label, { color: loading ? 'transparent' : palette.fg }]}>{label}</Text>
+      {loading ? <ActivityIndicator color={palette.fg} size="small" style={StyleSheet.absoluteFill} /> : null}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
+    minHeight: 52,
     paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.sm,
     borderRadius: Radii.button,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   full: { alignSelf: 'stretch' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  label: { ...Typography.label, fontWeight: '700', fontSize: 15 },
-  pressed: { opacity: 0.85 },
+  label: { ...Typography.h2, textAlign: 'center' },
   disabled: { opacity: 0.45 },
 });

@@ -30,5 +30,5 @@ const styles = StyleSheet.create({
     borderRadius: Radii.badge,
     alignSelf: 'flex-start',
   },
-  text: { ...Typography.labelSmall, fontWeight: '700', textTransform: 'capitalize' },
+  text: { ...Typography.labelSmall },
 });

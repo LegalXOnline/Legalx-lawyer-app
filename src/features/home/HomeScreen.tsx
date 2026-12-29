@@ -1,30 +1,31 @@
-import { useCallback, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 
-import { Screen } from '@shared/components/layout/Screen';
-import { Card } from '@shared/components/primitives/Card';
-import { LinkRow } from '@shared/components/primitives/LinkRow';
-import { StatCard } from '@shared/components/primitives/StatCard';
-import { Badge } from '@shared/components/primitives/Badge';
-import { Toggle } from '@shared/components/primitives/Toggle';
-import { Icon } from '@shared/components/primitives/Icon';
-import { Button } from '@shared/components/primitives/Button';
-import { EmptyState } from '@shared/components/feedback/EmptyState';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
-import { useAuth } from '@providers/AuthProvider';
-import { useLawyer } from '@providers/LawyerProvider';
-import { useWork } from '@providers/WorkProvider';
+import { OnlineSwitch } from '@features/availability/OnlineSwitch';
+import { typeName } from '@features/consultations/consultLogic';
 import { ALERT_TEXT, orderAlerts } from '@features/orders/alerts';
 import { acceptCountdown, serviceTitle } from '@features/orders/orderLogic';
+import { useAuth } from '@providers/AuthProvider';
+import { useIncoming } from '@providers/IncomingProvider';
+import { useLawyer } from '@providers/LawyerProvider';
+import { useWork } from '@providers/WorkProvider';
+import { getConsultations } from '@services/consultations.service';
 import { getLawyerStats } from '@services/lawyer.service';
-import type { LawyerStats } from '@services/lawyer.service';
-import { getPortalConsultations } from '@services/consultations.service';
-import type { PortalConsultation } from '@services/consultations.service';
+import type { LawyerMe } from '@services/lawyer.service';
+import { pushAllowed } from '@services/push.service';
+import { LoadFailure } from '@shared/components/feedback/LoadFailure';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
+import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
+import { Button } from '@shared/components/primitives/Button';
+import { Icon } from '@shared/components/primitives/Icon';
+import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { greeting, rupees } from '@shared/format';
-import { useNow, useResource } from '@shared/hooks/useResource';
-import { LX, Spacing, Typography } from '@theme';
+import { useNow, usePullToRefresh, useResource } from '@shared/hooks/useResource';
+import { createResource } from '@shared/resource';
+import { LX, Layout, Radii, Spacing, Typography } from '@theme';
 
 /** The rest are one tap away in the Documents tab. */
 const MAX_ALERTS = 5;
@@ -33,8 +34,52 @@ const WEBSITE_ONBOARDING = 'https://legalxonline.com/onboarding/lawyer';
 
 export function HomeScreen() {
   const { user } = useAuth();
-  const { me, loading: meLoading, isOnline, toggleOnline, refresh: refreshMe } = useLawyer();
+  const { me, error, verified, refresh } = useLawyer();
+  const name = user?.firstName?.trim() || 'Advocate';
+  const title = `${greeting()}, ${name}`;
+
+  if (me && verified) return <Dashboard title={title} />;
+  return (
+    <Screen title={me ? 'LegalX for Advocates' : title}>
+      {me ? (
+        <Gate me={me} />
+      ) : error ? (
+        <LoadFailure error={error} what="your account" onRetry={() => void refresh()} />
+      ) : (
+        <ListSkeleton />
+      )}
+    </Screen>
+  );
+}
+
+/** Only a verified lawyer can take clients, as on the website. */
+function Gate({ me }: { me: LawyerMe }) {
+  const { refresh } = useLawyer();
+  const rejected = me.verification_status === 'rejected';
+  const onWebsite = rejected || !me.onboarding_complete;
+  const title = rejected ? 'Your application was not approved' : onWebsite ? 'Finish your profile' : 'Your documents are being checked';
+  const body = rejected
+    ? `Reason: ${me.rejection_reason ?? 'none was given.'} Correct it on the website and send it again.`
+    : onWebsite
+      ? 'Add your details and Bar Council documents on the website. Then you can take clients here.'
+      : 'We are reviewing your Bar Council documents. This usually takes 24 to 48 hours, and we will email you.';
+  return (
+    <View style={styles.gate}>
+      <Icon name={rejected ? 'alert' : 'clock'} size={32} color={rejected ? LX.danger : LX.goldText} />
+      <Text style={styles.gateTitle} accessibilityRole="header">{title}</Text>
+      <Text style={styles.gateBody}>{body}</Text>
+      <View style={styles.gateActions}>
+        {onWebsite ? <Button label="Open the website" onPress={() => void Linking.openURL(WEBSITE_ONBOARDING)} full /> : null}
+        <Button label="Check again" variant="secondary" onPress={() => void refresh()} full />
+      </View>
+    </View>
+  );
+}
+
+function Dashboard({ title }: { title: string }) {
   const router = useRouter();
+  const { refresh } = useLawyer();
+  const { join } = useIncoming();
   const { orders, offers, offerings, feed } = useWork();
   const orderSnapshot = useResource(orders);
   const openOffers = useResource(offers).data?.length ?? 0;
@@ -42,209 +87,160 @@ export function HomeScreen() {
   const notifications = useResource(feed).data;
   const alerts = orderSnapshot.data ? orderAlerts(orderSnapshot.data, notifications?.notifications ?? []) : null;
   const now = useNow();
+  const pushOff = usePushOff();
 
-  const [stats, setStats] = useState<LawyerStats | null>(null);
-  const [calls, setCalls] = useState<PortalConsultation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const verified = me?.verification_status === 'verified';
+  const stats = useMemo(() => createResource(getLawyerStats), []);
+  const running = useMemo(() => createResource(() => getConsultations('active')), []);
+  const month = useResource(stats);
+  const active = useResource(running).data ?? [];
 
   const load = useCallback(async () => {
-    // The order count loads beside the rest, not ahead of it.
-    void orders.load();
-    void offers.load();
-    void feed.load();
-    const [st, cs] = await Promise.all([getLawyerStats(), getPortalConsultations('upcoming')]);
-    setStats(st);
-    setCalls(cs.slice(0, 6));
-    setLoading(false);
-  }, [orders, offers, feed]);
-
+    await Promise.all([refresh(), orders.load(), offers.load(), feed.load(), stats.load(), running.load()]);
+  }, [refresh, orders, offers, feed, stats, running]);
   useFocusEffect(
     useCallback(() => {
-      let active = true;
-      void (async () => {
-        await refreshMe();
-        if (active) await load();
-      })();
-      return () => {
-        active = false;
-      };
-    }, [load, refreshMe]),
+      void load();
+    }, [load]),
   );
+  const { refreshing, onRefresh } = usePullToRefresh(load);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await refreshMe();
-    await load();
-    setRefreshing(false);
-  }, [load, refreshMe]);
-
-  const firstName = user?.firstName?.trim() || 'Advocate';
-
-  // ── Verification gate (mirrors the web dashboard) ──────────────────────────
-  if (!meLoading && me && !verified) {
-    const rejected = me.verification_status === 'rejected';
-    return (
-      <Screen title="LegalX" subtitle="for Advocates">
-        <Card>
-          <View style={styles.gateIconWrap}>
-            <Icon name="alert" size={26} color={rejected ? LX.danger : LX.goldText} />
-          </View>
-          <Text style={styles.gateTitle}>
-            {rejected ? 'Application not approved' : 'Verification pending'}
-          </Text>
-          <Text style={styles.gateBody}>
-            {rejected
-              ? `Reason: ${me.rejection_reason ?? 'No reason provided.'} Please correct the issues and resubmit on the website.`
-              : me.onboarding_complete
-                ? 'Your Bar Council credentials are under review. You will get an email once approved — usually within 24–48 hours.'
-                : 'Complete your advocate profile and submit your credentials on the website to start taking clients.'}
-          </Text>
-          {(rejected || !me.onboarding_complete) && (
-            <View style={styles.gateAction}>
-              <Button
-                label={rejected ? 'Resubmit on the website' : 'Complete profile on the website'}
-                variant="secondary"
-                onPress={() => void Linking.openURL(WEBSITE_ONBOARDING)}
-              />
-            </View>
-          )}
-        </Card>
-      </Screen>
-    );
-  }
-
+  const unread = notifications?.unread ?? 0;
   return (
     <Screen
-      title={`${greeting()},`}
-      subtitle={firstName}
+      title={title}
       refreshing={refreshing}
       onRefresh={onRefresh}
       headerRight={
-        <View style={styles.online}>
-          <Pressable
-            onPress={() => router.push('/notifications')}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={notifications?.unread ? `Notifications, ${notifications.unread} unread` : 'Notifications'}
-          >
-            <Icon name="bell" color={LX.ink} />
-            {notifications?.unread ? <View style={styles.unread} /> : null}
-          </Pressable>
-          <Text style={[styles.onlineLabel, { color: isOnline ? LX.success : LX.inkMuted }]}>
-            {isOnline ? 'Online' : 'Offline'}
-          </Text>
-          <Toggle value={isOnline} onToggle={() => void toggleOnline()} />
-        </View>
+        <Pressable
+          onPress={() => router.push('/notifications')}
+          style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        >
+          <Icon name="bell" size={24} color={LX.ink} />
+          {unread ? <View style={styles.unread} /> : null}
+        </Pressable>
       }
     >
-      <Card style={alerts?.length ? styles.alertCard : undefined}>
-        <Text style={styles.sectionTitle}>
-          {alerts?.length ? `${alerts.length} order${alerts.length === 1 ? ' needs' : 's need'} your action` : 'Document orders'}
-        </Text>
+      {active.map((c) => (
+        <View key={c.id} style={styles.running}>
+          <Text style={styles.runningTitle}>{typeName(c.type)} in progress</Text>
+          <Text style={styles.runningBody}>With {c.clientName}</Text>
+          <Button label="Rejoin" onPress={() => join(c.id, c.type)} full />
+        </View>
+      ))}
+
+      <OnlineSwitch />
+
+      {pushOff ? (
+        <LinkRow
+          icon="bell"
+          title="Notifications are off"
+          detail="You will miss calls while the app is in the background. Tap to turn them on."
+          onPress={() => void Linking.openSettings()}
+        />
+      ) : null}
+
+      <Section title={alerts?.length ? 'Needs your action' : 'Document orders'}>
         {alerts === null ? (
-          <Text style={styles.ordersLine}>{orderSnapshot.error ? 'Could not load your orders.' : 'Loading…'}</Text>
+          orderSnapshot.error ? (
+            <Text style={styles.line}>Could not load your orders. Pull down to try again.</Text>
+          ) : (
+            <ListSkeleton rows={2} />
+          )
         ) : alerts.length === 0 ? (
-          <Text style={styles.ordersLine}>Nothing is waiting for you.</Text>
+          <Text style={styles.line}>Nothing is waiting for you.</Text>
         ) : (
-          alerts.slice(0, MAX_ALERTS).map(({ order, kind, route }) => {
-            const left = kind === 'respond' ? acceptCountdown(order.acceptDeadline, now).label : '';
-            return (
-              <LinkRow
-                key={order.id}
-                icon={kind === 'message' ? 'chat' : kind === 'revision' ? 'edit' : 'document'}
-                title={serviceTitle(order.serviceSlug, catalogue)}
-                detail={left ? `${ALERT_TEXT[kind]} • ${left}` : ALERT_TEXT[kind]}
-                onPress={() => router.push(route as Href)}
-              />
-            );
-          })
+          <View>
+            {alerts.slice(0, MAX_ALERTS).map(({ order, kind, route }) => {
+              const left = kind === 'respond' ? acceptCountdown(order.acceptDeadline, now).label : '';
+              return (
+                <LinkRow
+                  key={order.id}
+                  icon={kind === 'message' ? 'chat' : kind === 'revision' ? 'edit' : 'document'}
+                  title={serviceTitle(order.serviceSlug, catalogue)}
+                  detail={left ? `${ALERT_TEXT[kind]} • ${left}` : ALERT_TEXT[kind]}
+                  onPress={() => router.push(route as Href)}
+                />
+              );
+            })}
+            {alerts.length > MAX_ALERTS ? (
+              <LinkRow icon="document" title={`${alerts.length - MAX_ALERTS} more in Documents`} onPress={() => router.push('/(tabs)/documents')} />
+            ) : null}
+          </View>
         )}
         {openOffers > 0 ? (
           <LinkRow icon="inbox" title="Open orders" detail="Looking for another lawyer" count={openOffers} onPress={() => router.push('/offers')} />
         ) : null}
-        <View style={styles.ordersActions}>
-          <Button label="View orders" variant="secondary" onPress={() => router.push('/(tabs)/documents')} />
-          <Button label="My services" variant="secondary" onPress={() => router.push('/services')} />
-        </View>
-      </Card>
+      </Section>
 
-      {/* KPIs — every figure is a server number. */}
-      <View style={styles.kpis}>
-        <StatCard label="Consults this month" value={stats?.consultationsThisMonth ?? 0} sub={`${stats?.totalHandled ?? 0} handled in total`} />
-        <StatCard label="Avg rating" value={stats?.avgRating ? `${stats.avgRating}★` : '—'} sub={`${stats?.reviewCount ?? 0} review${stats?.reviewCount === 1 ? '' : 's'}`} />
-      </View>
-      <View style={styles.kpis}>
-        <StatCard label="Earned this month" value={rupees(stats?.earnedThisMonth)} sub="Before commission" valueColor={LX.success} />
-        <StatCard label="Minutes this month" value={stats?.minutesThisMonth ?? 0} sub="Across all consultations" valueColor={LX.info} />
-      </View>
-
-      {/* Today's consultations */}
-      <Card>
-        <Text style={styles.sectionTitle}>Upcoming consultations</Text>
-        {loading ? (
-          <LoadingIndicator />
-        ) : calls.length === 0 ? (
-          <EmptyState
-            icon="chat"
-            title="Nothing scheduled"
-            message={isOnline ? 'You are online — new requests will appear here.' : 'Go online to start accepting clients.'}
-          />
-        ) : (
-          <View style={styles.list}>
-            {calls.map((c) => (
-              <View key={c.id} style={styles.row}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.client} numberOfLines={1}>{c.clientName}</Text>
-                  <View style={styles.rowMeta}>
-                    <Badge label={c.type} tone="gold" />
-                    <Badge label={c.status} tone={c.status === 'active' ? 'success' : 'neutral'} />
-                  </View>
-                </View>
-                <Text style={styles.fee}>{rupees(c.fee)}</Text>
-              </View>
-            ))}
+      <Section title="This month">
+        {month.data ? (
+          <View style={styles.figures}>
+            <Figure label="From consultations, after platform fee and TDS" value={rupees(month.data.netThisMonth)} wide />
+            <Figure label="Consultations" value={String(month.data.consultationsThisMonth)} />
+            <Figure label="Minutes" value={String(month.data.minutesThisMonth)} />
+            <Figure
+              label={month.data.reviewCount === 1 ? '1 review' : `${month.data.reviewCount} reviews`}
+              value={month.data.avgRating ? `${month.data.avgRating}★` : '–'}
+            />
           </View>
+        ) : month.error ? (
+          <Text style={styles.line}>Could not load your figures. Pull down to try again.</Text>
+        ) : (
+          <ListSkeleton rows={1} />
         )}
-      </Card>
+      </Section>
     </Screen>
   );
 }
 
+function Figure({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+  return (
+    <View style={wide ? styles.figureWide : styles.figure} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Text style={wide ? styles.valueWide : styles.value}>{value}</Text>
+      <Text style={styles.figureLabel}>{label}</Text>
+    </View>
+  );
+}
+
+/** Asked again on every return: it may have been changed in the phone's settings. */
+function usePushOff(): boolean {
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    const check = () =>
+      void pushAllowed().then((allowed) => {
+        if (!gone) setOff(allowed === false);
+      });
+    check();
+    const state = AppState.addEventListener('change', (next) => {
+      if (next === 'active') check();
+    });
+    return () => {
+      gone = true;
+      state.remove();
+    };
+  }, []);
+  return off;
+}
+
 const styles = StyleSheet.create({
-  online: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  unread: { position: 'absolute', top: -1, right: -1, width: 9, height: 9, borderRadius: 5, backgroundColor: LX.gold },
-  alertCard: { borderColor: LX.gold },
-  onlineLabel: { ...Typography.label, fontWeight: '700' },
-  kpis: { flexDirection: 'row', gap: Spacing.md },
-  sectionTitle: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.sm },
-  list: { gap: Spacing.sm },
-  ordersLine: { ...Typography.bodyMedium, color: LX.inkMuted },
-  ordersActions: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md, flexWrap: 'wrap' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: LX.border,
-  },
-  rowMain: { flex: 1, gap: 4 },
-  rowMeta: { flexDirection: 'row', gap: Spacing.xs },
-  client: { ...Typography.body, color: LX.ink, fontWeight: '600' },
-  fee: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  gateIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: 16,
-    backgroundColor: LX.goldSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-  },
-  gateTitle: { ...Typography.h1, color: LX.ink },
-  gateBody: { ...Typography.body, color: LX.inkMuted, marginTop: Spacing.sm },
-  gateAction: { marginTop: Spacing.xl, alignSelf: 'flex-start' },
+  bell: { width: Layout.minTapTarget, height: Layout.minTapTarget, alignItems: 'center', justifyContent: 'center' },
+  unread: { position: 'absolute', top: 12, right: 12, width: 10, height: 10, borderRadius: Radii.pill, backgroundColor: LX.gold },
+  pressed: { opacity: 0.7 },
+  running: { backgroundColor: LX.goldSoft, borderRadius: Radii.card, padding: Spacing.lg, gap: Spacing.xs },
+  runningTitle: { ...Typography.h2, color: LX.ink },
+  runningBody: { ...Typography.bodyMedium, color: LX.ink, marginBottom: Spacing.sm },
+  line: { ...Typography.body, color: LX.inkMuted },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.lg, columnGap: Spacing.xl },
+  figureWide: { width: '100%' },
+  figure: { flexGrow: 1, minWidth: 88 },
+  valueWide: { ...Typography.display, color: LX.ink, fontVariant: ['tabular-nums'] },
+  value: { ...Typography.h1, color: LX.ink, fontVariant: ['tabular-nums'] },
+  figureLabel: { ...Typography.bodyMedium, color: LX.inkMuted },
+  gate: { gap: Spacing.md, paddingTop: Spacing.xxl },
+  gateTitle: { ...Typography.display, color: LX.ink },
+  gateBody: { ...Typography.body, color: LX.inkMuted },
+  gateActions: { gap: Spacing.sm, marginTop: Spacing.lg },
 });

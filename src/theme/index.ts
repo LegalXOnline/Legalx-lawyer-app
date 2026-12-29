@@ -51,14 +51,16 @@ export const FontSize = {
 
 /** Typography presets — use instead of raw font values. */
 export const Typography = {
+  /** One large figure, such as the next payout. */
+  hero: TypeScale.displaySmall,
   display: TypeScale.headlineMedium,
   h1: TypeScale.titleLarge,
   h2: TypeScale.titleMedium,
   body: TypeScale.bodyLarge,
   bodyMedium: TypeScale.bodyMedium,
   bodySmall: TypeScale.bodySmall,
-  label: TypeScale.labelMedium,
-  labelSmall: TypeScale.labelSmall,
+  label: TypeScale.labelLarge,
+  labelSmall: TypeScale.labelMedium,
 } as const;
 
 export const Layout = {
@@ -66,8 +68,8 @@ export const Layout = {
   screenPaddingH: Spacing.lg,
   /** Card internal padding. */
   cardPadding: Spacing.lg,
-  /** Minimum tap target (WCAG). */
-  minTapTarget: 44,
+  /** Minimum tap target (Material). */
+  minTapTarget: 48,
 } as const;
 
 export const Radii = {

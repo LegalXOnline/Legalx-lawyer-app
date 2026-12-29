@@ -9,8 +9,8 @@ import type { Offering, OpenOffer } from '@services/models';
 import { acceptOffer } from '@services/orders.service';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
 import { Button } from '@shared/components/primitives/Button';
 import { Card } from '@shared/components/primitives/Card';
@@ -18,6 +18,7 @@ import { codeOf, mayHaveLanded } from '@shared/errors';
 import { formatPaise } from '@shared/format';
 import { useAction } from '@shared/hooks/useAction';
 import { useNow, usePullToRefresh, useResource } from '@shared/hooks/useResource';
+import { toast } from '@shared/toast';
 import { LX, Spacing, Typography } from '@theme';
 
 /** Orders another lawyer passed on, whose clients agreed to someone else taking them. */
@@ -48,6 +49,7 @@ export function OffersScreen() {
         const { order } = await acceptOffer(offer.id);
         void orders.load();
         void offers.load();
+        toast('Order accepted');
         router.replace(`/orders/${order.id}` as Href);
       } catch (err) {
         await Promise.all([offers.load(), orders.load()]);
@@ -61,11 +63,11 @@ export function OffersScreen() {
     });
 
   return (
-    <Screen title="Open orders" subtitle="Orders looking for another lawyer" onBack={back} refreshing={refreshing} onRefresh={onRefresh}>
+    <Screen title="Open orders" subtitle="Looking for another lawyer" onBack={back} refreshing={refreshing} onRefresh={onRefresh}>
       {data && error ? <StaleNotice error={error} /> : null}
       {accepting.error ? <Notice text={accepting.error} /> : null}
       {!data ? (
-        error ? <LoadFailure error={error} what="the open orders" onRetry={() => void reload()} /> : <LoadingIndicator />
+        error ? <LoadFailure error={error} what="the open orders" onRetry={() => void reload()} /> : <ListSkeleton />
       ) : data.length === 0 ? (
         <EmptyState icon="inbox" title="No open orders" message="When a client's order needs another lawyer for a service you offer, it appears here." />
       ) : (
@@ -125,7 +127,7 @@ function OfferCard({
             <Button label="Not now" variant="secondary" onPress={onCancel} disabled={busy} full />
           </>
         ) : (
-          <Button label="Accept at my listed price" onPress={onAsk} disabled={busy} full />
+          <Button label="Accept at my listed price" variant="secondary" onPress={onAsk} disabled={busy} full />
         )}
       </View>
     </Card>
@@ -135,7 +137,7 @@ function OfferCard({
 const styles = StyleSheet.create({
   title: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
   meta: { ...Typography.bodyMedium, color: LX.inkMuted },
-  price: { ...Typography.bodyMedium, color: LX.goldText, fontWeight: '700' },
-  left: { ...Typography.bodySmall, color: LX.warning, marginTop: Spacing.sm },
+  price: { ...Typography.h2, color: LX.ink, marginTop: Spacing.sm },
+  left: { ...Typography.bodyMedium, color: LX.warning, marginTop: Spacing.sm },
   actions: { marginTop: Spacing.md, gap: Spacing.sm },
 });

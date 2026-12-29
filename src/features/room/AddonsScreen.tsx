@@ -6,10 +6,11 @@ import { getAddons, getRoom, quoteAddon, withdrawAddon } from '@services/orderRo
 import type { Addon } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { Notice } from '@shared/components/feedback/Notice';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { TextField } from '@shared/components/form/TextField';
 import { Screen } from '@shared/components/layout/Screen';
+import { Section } from '@shared/components/layout/Section';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Button } from '@shared/components/primitives/Button';
 import { Card } from '@shared/components/primitives/Card';
@@ -18,6 +19,7 @@ import { dateTime, formatPaise } from '@shared/format';
 import { useAction } from '@shared/hooks/useAction';
 import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
 import { createResource } from '@shared/resource';
+import { toast } from '@shared/toast';
 import { newId } from '@shared/uuid';
 import { LX, Spacing, Typography } from '@theme';
 
@@ -41,7 +43,6 @@ function Addons({ orderId, onBack }: OrderRouteProps) {
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [errors, setErrors] = useState<{ amount?: string; note?: string }>({});
-  const [sent, setSent] = useState(false);
   const sending = useAction();
   const withdrawing = useAction();
 
@@ -53,7 +54,6 @@ function Addons({ orderId, onBack }: OrderRouteProps) {
   const { refreshing, onRefresh } = usePullToRefresh(quotes.load);
 
   const send = () => {
-    setSent(false);
     const check = checkQuote({ amount, note });
     setErrors(check.ok ? {} : check.errors);
     if (!check.ok) return;
@@ -70,7 +70,7 @@ function Addons({ orderId, onBack }: OrderRouteProps) {
       ids.done();
       setAmount('');
       setNote('');
-      setSent(true);
+      toast('Quote sent to the client');
       await quotes.load();
     });
   };
@@ -96,29 +96,29 @@ function Addons({ orderId, onBack }: OrderRouteProps) {
   if (!data) {
     return (
       <Screen title="Extra work" onBack={onBack}>
-        {error ? <LoadFailure error={error} what="the quotes" onRetry={() => void quotes.load()} /> : <LoadingIndicator />}
+        {error ? <LoadFailure error={error} what="the quotes" onRetry={() => void quotes.load()} /> : <ListSkeleton />}
       </Screen>
     );
   }
 
+  const footer = data.canQuote ? (
+    <>
+      {sending.error ? <Notice text={sending.error} /> : null}
+      <Button label="Send quote" onPress={send} loading={sending.busy} full />
+    </>
+  ) : null;
   return (
-    <Screen title="Extra work" subtitle="Quotes the client can choose to pay" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh}>
+    <Screen title="Extra work" subtitle="Quotes the client can choose to pay" onBack={onBack} refreshing={refreshing} onRefresh={onRefresh} footer={footer}>
       {error ? <StaleNotice error={error} /> : null}
 
       {data.canQuote ? (
-        <Card>
-          <Text style={styles.heading}>New quote</Text>
-          <Text style={styles.body}>
-            For work outside the original order. If the client pays, it is added to your earning when you deliver, and the platform fee applies as usual.
-          </Text>
-          <View style={styles.form}>
-            <TextField label="Amount in ₹" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="200" error={errors.amount} editable={!sending.busy} />
-            <TextField label="What it is for" value={note} onChangeText={setNote} multiline maxLength={1000} autoCapitalize="sentences" error={errors.note} editable={!sending.busy} />
-            {sending.error ? <Notice text={sending.error} /> : null}
-            {sent ? <Notice text="Quote sent to the client." tone="success" /> : null}
-            <Button label="Send quote" onPress={send} loading={sending.busy} full />
-          </View>
-        </Card>
+        <Section
+          title="New quote"
+          hint="For work outside the original order. If the client pays, it is added to your earning when you deliver, and the platform fee applies as usual."
+        >
+          <TextField label="Amount in ₹" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="200" error={errors.amount} editable={!sending.busy} />
+          <TextField label="What it is for" value={note} onChangeText={setNote} multiline maxLength={1000} autoCapitalize="sentences" error={errors.note} editable={!sending.busy} />
+        </Section>
       ) : (
         <Notice text="A new quote can be sent only while you are working on the order." tone="info" />
       )}
@@ -154,11 +154,8 @@ function Addons({ orderId, onBack }: OrderRouteProps) {
 }
 
 const styles = StyleSheet.create({
-  heading: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.xs },
-  body: { ...Typography.bodyMedium, color: LX.inkMuted },
-  form: { marginTop: Spacing.lg, gap: Spacing.md },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md },
-  amount: { ...Typography.h1, color: LX.goldText },
+  top: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.md },
+  amount: { ...Typography.h1, color: LX.ink },
   note: { ...Typography.bodyMedium, color: LX.ink, marginTop: Spacing.sm },
   meta: { ...Typography.bodySmall, color: LX.inkMuted, marginTop: Spacing.xs },
   withdraw: { marginTop: Spacing.md, alignSelf: 'flex-start' },

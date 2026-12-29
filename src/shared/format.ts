@@ -3,7 +3,9 @@
 /** Formats a whole-rupee amount the server already computed. */
 export function rupees(n: number | null | undefined): string {
   if (n == null) return '—';
-  return `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  // Paise always as two digits: ₹8,450.50, not ₹8,450.5.
+  const digits = Number.isInteger(Math.round(Number(n) * 100) / 100) ? 0 : 2;
+  return `₹${Number(n).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 }
 
 export function shortDate(iso: string | null | undefined): string {

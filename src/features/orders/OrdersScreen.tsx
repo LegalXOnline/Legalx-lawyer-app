@@ -6,12 +6,12 @@ import { useWork } from '@providers/WorkProvider';
 import type { Offering, OrderSummary } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
-import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
+import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
 import { Badge } from '@shared/components/primitives/Badge';
-import { Card } from '@shared/components/primitives/Card';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { SegmentedTabs } from '@shared/components/primitives/SegmentedTabs';
+import { TextLink } from '@shared/components/primitives/TextLink';
 import { formatPaise, shortDate } from '@shared/format';
 import { useNow, usePullToRefresh, useResource } from '@shared/hooks/useResource';
 import { phaseOf } from '@shared/resource';
@@ -70,7 +70,7 @@ export function OrdersScreen() {
     setLimit(PAGE_SIZE);
   };
 
-  let empty = <LoadingIndicator />;
+  let empty = <ListSkeleton />;
   if (phase === 'ready') {
     empty = (
       <EmptyState icon="document" title="Nothing here" message={ORDER_TABS.find((t) => t.key === tab)?.empty} />
@@ -82,12 +82,9 @@ export function OrdersScreen() {
   return (
     <Screen
       title="Documents"
-      subtitle="Orders clients have placed with you"
       scroll={false}
       headerRight={
-        <Pressable onPress={() => router.push('/services')} hitSlop={12} accessibilityRole="button">
-          <Text style={styles.link}>My services</Text>
-        </Pressable>
+        <TextLink label="My services" onPress={() => router.push('/services')} />
       }
     >
       <View style={styles.tabs}>
@@ -109,15 +106,13 @@ export function OrdersScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             {tab === 'new' ? (
-              <Card>
-                <LinkRow
-                  icon="inbox"
-                  title="Open orders"
-                  detail="Orders looking for another lawyer"
-                  count={openOffers}
-                  onPress={() => router.push('/offers')}
-                />
-              </Card>
+              <LinkRow
+                icon="inbox"
+                title="Open orders"
+                detail="Orders looking for another lawyer"
+                count={openOffers}
+                onPress={() => router.push('/offers')}
+              />
             ) : null}
             {phase === 'ready' && snapshot.error ? <StaleNotice error={snapshot.error} /> : null}
           </View>
@@ -128,7 +123,7 @@ export function OrdersScreen() {
           if (limit < inTab.length) setLimit((n) => n + PAGE_SIZE);
         }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LX.gold} colors={[LX.gold]} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LX.gold} colors={[LX.gold]} progressBackgroundColor={LX.surfaceRaised} />
         }
       />
     </Screen>
@@ -148,38 +143,41 @@ function OrderRow({
 }) {
   const countdown = order.status === 'new' ? acceptCountdown(order.acceptDeadline, now) : null;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button">
-      <Card>
-        <View style={styles.top}>
-          <View style={styles.main}>
-            <Text style={styles.title} numberOfLines={2}>{serviceTitle(order.serviceSlug, catalogue)}</Text>
-            <Text style={styles.meta}>
-              {order.orderNumber} • {shortDate(order.createdAt)}
-            </Text>
-            <Badge label={statusLabel(order.status)} tone={statusTone(order.status)} />
-          </View>
-          <Text style={styles.price}>{formatPaise(order.pricePaise)}</Text>
-        </View>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+      accessibilityRole="button"
+    >
+      <View style={styles.top}>
+        <Text style={styles.title}>{serviceTitle(order.serviceSlug, catalogue)}</Text>
+        <Text style={styles.price}>{formatPaise(order.pricePaise)}</Text>
+      </View>
+      <Text style={styles.meta}>
+        {order.orderNumber} • {shortDate(order.createdAt)}
+      </Text>
+      <View style={styles.state}>
+        <Badge label={statusLabel(order.status)} tone={statusTone(order.status)} />
         {countdown?.label ? (
           <Text style={[styles.countdown, countdown.expired && styles.expired]}>
             {countdown.expired ? countdown.label : `Accept within: ${countdown.label}`}
           </Text>
         ) : null}
-      </Card>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  link: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  tabs: { marginBottom: Spacing.md },
+  tabs: { marginBottom: Spacing.sm },
   header: { gap: Spacing.md },
-  list: { gap: Spacing.md, paddingBottom: Spacing.xxxl },
+  list: { paddingBottom: Spacing.xxxl },
+  row: { gap: Spacing.xs, paddingVertical: Spacing.lg, borderTopWidth: 1, borderTopColor: LX.border },
+  pressed: { opacity: 0.7 },
   top: { flexDirection: 'row', gap: Spacing.md },
-  main: { flex: 1, gap: 6 },
-  title: { ...Typography.body, color: LX.ink, fontWeight: '700' },
-  meta: { ...Typography.bodySmall, color: LX.inkMuted },
-  price: { ...Typography.label, color: LX.goldText, fontWeight: '700' },
-  countdown: { ...Typography.bodySmall, color: LX.warning, marginTop: Spacing.sm },
+  title: { ...Typography.h2, color: LX.ink, flex: 1 },
+  price: { ...Typography.h2, color: LX.ink, fontVariant: ['tabular-nums'] },
+  meta: { ...Typography.bodyMedium, color: LX.inkMuted },
+  state: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs },
+  countdown: { ...Typography.bodyMedium, color: LX.warning },
   expired: { color: LX.danger },
 });
