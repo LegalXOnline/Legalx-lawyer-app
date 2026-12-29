@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import * as SplashScreen from 'expo-splash-screen';
 
+import { OfflineStartScreen } from '@features/auth/OfflineStartScreen';
 import { PortalNoticeScreen } from '@features/auth/PortalNoticeScreen';
 import { useAuth } from './AuthProvider';
 
@@ -17,7 +18,7 @@ import { useAuth } from './AuthProvider';
  * telling them where their portal is — never the tab shell.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, unreachable } = useAuth();
   const segments = useSegments();
   const router = useRouter();
 
@@ -28,13 +29,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const isLawyer = user?.role === 'lawyer';
 
   useEffect(() => {
-    if (loading || (user && !isLawyer)) return;
+    if (loading || unreachable || (user && !isLawyer)) return;
     const inAuth = segments[0] === '(auth)';
 
     if (!user && !inAuth) router.replace('/(auth)/login');
     else if (user && inAuth) router.replace('/(tabs)');
-  }, [user, isLawyer, loading, segments, router]);
+  }, [user, isLawyer, loading, unreachable, segments, router]);
 
+  if (!user && unreachable) return <OfflineStartScreen />;
   if (user && !isLawyer) {
     return <PortalNoticeScreen role={user.role === 'admin' ? 'admin' : 'client'} />;
   }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import * as auth from '@services/auth.service';
 import type { AuthUser } from '@services/auth.service';
@@ -15,6 +16,8 @@ interface AuthState {
   user: AuthUser | null;
   /** True until the stored session has been checked, so routes do not flash. */
   loading: boolean;
+  /** A session is stored but could not be checked, and no profile is remembered. */
+  unreachable: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   completeSignup: (draft: auth.SignupDraft, otp: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -23,11 +26,18 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 
+/** How long the splash waits for the server before opening on the last profile. */
+const RESTORE_WAIT_MS = 3_000;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unreachable, setUnreachable] = useState(false);
   const mounted = useRef(true);
   const pushToken = useRef<string | null>(null);
+  // Counts sign-ins and sign-outs: a check begun before one must not undo it.
+  const epoch = useRef(0);
+  const verified = useRef(false);
 
   useEffect(() => {
     mounted.current = true;
@@ -36,21 +46,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Restore a stored session on launch, so a returning lawyer is not asked for
-  // a code again.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const restored = await auth.restoreSession();
-      if (!cancelled) {
-        setUser(restored);
-        setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const refresh = useCallback(async () => {
+    const started = epoch.current;
+    const result = await auth.restoreSession();
+    if (!mounted.current) return;
+    if (started === epoch.current) {
+      verified.current = result.state === 'signed-in' && result.verified;
+      setUser(result.state === 'signed-in' ? result.user : null);
+      setUnreachable(result.state === 'unreachable');
+    }
+    setLoading(false);
   }, []);
+
+  // Restore a stored session on launch, so a returning lawyer is not asked for
+  // a code again. With no connection, or while the backend wakes, the app opens
+  // on the last profile and the check finishes behind it.
+  useEffect(() => {
+    const started = epoch.current;
+    let settled = false;
+    void refresh().finally(() => {
+      settled = true;
+    });
+    const timer = setTimeout(() => {
+      void auth.lastProfile().then((last) => {
+        if (!last || settled || !mounted.current || started !== epoch.current) return;
+        setUser(last);
+        setLoading(false);
+      });
+    }, RESTORE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [refresh]);
+
+  // A profile opened without the server is checked again when the app returns.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && !verified.current && (user || unreachable)) void refresh();
+    });
+    return () => sub.remove();
+  }, [user, unreachable, refresh]);
 
   // Register for push once there is a session. Silent on failure — push is an
   // enhancement, not a precondition.
@@ -68,18 +101,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Clears the user on sign-out from anywhere and on a spent refresh token.
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT' && mounted.current) setUser(null);
+      if (event !== 'SIGNED_OUT' || !mounted.current) return;
+      epoch.current += 1;
+      verified.current = false;
+      void auth.forgetProfile();
+      setUser(null);
+      setUnreachable(false);
     });
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    setUser(await auth.signIn(email, password));
+  const signedIn = useCallback((next: AuthUser) => {
+    epoch.current += 1;
+    verified.current = true;
+    setUnreachable(false);
+    setUser(next);
   }, []);
 
-  const completeSignup = useCallback(async (draft: auth.SignupDraft, otp: string) => {
-    setUser(await auth.verifySignupOtp(draft, otp));
-  }, []);
+  const signIn = useCallback(
+    async (email: string, password: string) => signedIn(await auth.signIn(email, password)),
+    [signedIn],
+  );
+
+  const completeSignup = useCallback(
+    async (draft: auth.SignupDraft, otp: string) => signedIn(await auth.verifySignupOtp(draft, otp)),
+    [signedIn],
+  );
 
   const signOut = useCallback(async () => {
     // Unregister before the session goes: the call needs a token, and after
@@ -88,21 +135,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await unregisterPush(pushToken.current);
       pushToken.current = null;
     }
+    epoch.current += 1;
+    verified.current = false;
     await auth.signOut();
     setUser(null);
-  }, []);
-
-  const refresh = useCallback(async () => {
-    try {
-      setUser(await auth.me());
-    } catch {
-      setUser(null);
-    }
+    setUnreachable(false);
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, signIn, completeSignup, signOut, refresh }),
-    [user, loading, signIn, completeSignup, signOut, refresh],
+    () => ({ user, loading, unreachable, signIn, completeSignup, signOut, refresh }),
+    [user, loading, unreachable, signIn, completeSignup, signOut, refresh],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

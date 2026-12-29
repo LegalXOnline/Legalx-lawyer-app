@@ -1,5 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 import { api } from './api';
-import { supabase } from './supabase';
+import { checkSession } from './sessionCheck';
+import type { SessionCheck } from './sessionCheck';
+import { endSession, hasStoredSession, supabase } from './supabase';
 
 /**
  * Email OTP only, matching the backend exactly.
@@ -112,11 +116,13 @@ export async function signIn(email: string, password: string): Promise<AuthUser>
   }
 
   try {
-    return await me();
+    const user = await me();
+    await rememberProfile(user);
+    return user;
   } catch (err) {
     // A rejected profile means the account cannot be used, so the session it
     // just created should not survive either.
-    await supabase.auth.signOut();
+    await signOut();
     throw err;
   }
 }
@@ -127,19 +133,42 @@ export async function me(): Promise<AuthUser> {
 }
 
 export async function signOut(): Promise<void> {
-  await supabase.auth.signOut();
+  await forgetProfile();
+  await endSession();
 }
 
-/** A stored session, if one survived the app being closed. */
-export async function restoreSession(): Promise<AuthUser | null> {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) return null;
+// ─── The stored session ─────────────────────────────────────────────────────
+
+/** The last profile the server confirmed, so the app can open with no connection. */
+const PROFILE_KEY = 'lx_last_profile';
+
+async function rememberProfile(user: AuthUser): Promise<void> {
+  // Opening offline is the only thing lost if this fails.
+  await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(user)).catch(() => {});
+}
+
+export async function forgetProfile(): Promise<void> {
+  await AsyncStorage.removeItem(PROFILE_KEY).catch(() => {});
+}
+
+export async function lastProfile(): Promise<AuthUser | null> {
   try {
-    return await me();
+    const user = JSON.parse((await AsyncStorage.getItem(PROFILE_KEY)) ?? 'null') as AuthUser | null;
+    return user?.id && user.role ? user : null;
   } catch {
-    await supabase.auth.signOut();
     return null;
   }
+}
+
+/** Checks the stored session with the server. See ./sessionCheck for the rules. */
+export function restoreSession(): Promise<SessionCheck<AuthUser>> {
+  return checkSession<AuthUser>({
+    hasSession: hasStoredSession,
+    fetchProfile: me,
+    readProfile: lastProfile,
+    saveProfile: rememberProfile,
+    end: signOut,
+  });
 }
 
 // ─── Password recovery ──────────────────────────────────────────────────────

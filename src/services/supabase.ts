@@ -43,6 +43,30 @@ export const supabase = createClient(url, anonKey, {
   },
 });
 
+/**
+ * Whether a session is stored on this phone. Throws when that cannot be told:
+ * an expired token whose refresh never reached the server leaves the session in
+ * storage, and must not be read as "signed out".
+ */
+export async function hasStoredSession(): Promise<boolean> {
+  const { data, error } = await supabase.auth.getSession();
+  if (data.session) return true;
+  if (error?.name === 'AuthRetryableFetchError') throw error;
+  return false;
+}
+
+/**
+ * Ends the session on this phone even with no connection. Supabase gives up
+ * without clearing anything when the token has expired and cannot be refreshed,
+ * which would sign the lawyer back in on the next launch.
+ */
+export async function endSession(): Promise<void> {
+  const { error } = await supabase.auth.signOut();
+  if (!error || typeof window === 'undefined') return;
+  const keys = await AsyncStorage.getAllKeys();
+  await AsyncStorage.multiRemove(keys.filter((k) => /^sb-.+-auth-token/.test(k)));
+}
+
 /** Current access token, refreshed by the client if it has expired. */
 export async function getAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();

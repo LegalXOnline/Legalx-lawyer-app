@@ -3,6 +3,8 @@
  * read is running. Kept free of React so the ordering rules can be tested.
  */
 
+import { messageOf, statusOf } from './errors.ts';
+
 export interface LoadError {
   message: string;
   /** No answer arrived at all, so the screen says "offline", not "broken". */
@@ -27,12 +29,8 @@ export interface Resource<T> {
 }
 
 export function toLoadError(err: unknown): LoadError {
-  const status = (err as { status?: unknown } | null)?.status;
-  return {
-    message: err instanceof Error ? err.message : 'Something went wrong. Please try again.',
-    offline: status === 0,
-    status: typeof status === 'number' ? status : -1,
-  };
+  const status = statusOf(err);
+  return { message: messageOf(err), offline: status === 0, status };
 }
 
 /** A failed read with older data stays "ready": show what we have, plus a note. */
