@@ -2,8 +2,11 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/build/react-navigation/bottom-tabs/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { countByTab } from '@features/orders/orderLogic';
+import { useWork } from '@providers/WorkProvider';
 import { Icon } from '@shared/components/primitives/Icon';
 import type { IconName } from '@shared/components/primitives/Icon';
+import { useResource } from '@shared/hooks/useResource';
 import { LX, Spacing, Typography } from '@theme';
 
 const META: Record<string, { label: string; icon: IconName }> = {
@@ -17,6 +20,9 @@ const META: Record<string, { label: string; icon: IconName }> = {
 /** Custom dark tab bar — gold marks the active tab; dark text never on gold here. */
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  // Orders waiting to be accepted, shown on Home: their 48 hours are running.
+  const orders = useResource(useWork().orders).data;
+  const waiting = orders ? countByTab(orders).new : 0;
 
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, Spacing.sm) }]}>
@@ -25,6 +31,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
         if (!meta) return null;
         const focused = state.index === index;
         const color = focused ? LX.goldText : LX.inkFaint;
+        const badge = route.name === 'index' ? waiting : 0;
 
         const onPress = () => {
           const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -38,9 +45,16 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
             style={styles.tab}
             accessibilityRole="button"
             accessibilityState={{ selected: focused }}
-            accessibilityLabel={meta.label}
+            accessibilityLabel={badge ? `${meta.label}, ${badge} new document order${badge === 1 ? '' : 's'}` : meta.label}
           >
-            <Icon name={meta.icon} color={color} size={22} strokeWidth={focused ? 2.4 : 2} />
+            <View>
+              <Icon name={meta.icon} color={color} size={22} strokeWidth={focused ? 2.4 : 2} />
+              {badge ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{badge > 99 ? '99+' : badge}</Text>
+                </View>
+              ) : null}
+            </View>
             <Text style={[styles.label, { color }]}>{meta.label}</Text>
           </Pressable>
         );
@@ -59,4 +73,17 @@ const styles = StyleSheet.create({
   },
   tab: { flex: 1, alignItems: 'center', gap: 3, paddingVertical: Spacing.xs },
   label: { ...Typography.labelSmall, fontSize: 10 },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    left: 14,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    backgroundColor: LX.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { ...Typography.labelSmall, fontSize: 10, lineHeight: 14, letterSpacing: 0, color: LX.onGold },
 });

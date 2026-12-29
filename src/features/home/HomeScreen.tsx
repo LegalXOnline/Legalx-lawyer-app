@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 
 import { Screen } from '@shared/components/layout/Screen';
 import { Card } from '@shared/components/primitives/Card';
@@ -13,11 +13,14 @@ import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
 import { useAuth } from '@providers/AuthProvider';
 import { useLawyer } from '@providers/LawyerProvider';
+import { useWork } from '@providers/WorkProvider';
+import { countByTab } from '@features/orders/orderLogic';
 import { getLawyerStats } from '@services/lawyer.service';
 import type { LawyerStats } from '@services/lawyer.service';
 import { getPortalConsultations } from '@services/consultations.service';
 import type { PortalConsultation } from '@services/consultations.service';
 import { greeting, rupees } from '@shared/format';
+import { useResource } from '@shared/hooks/useResource';
 import { LX, Spacing, Typography } from '@theme';
 
 const WEBSITE_ONBOARDING = 'https://legalxonline.com/onboarding/lawyer';
@@ -25,6 +28,10 @@ const WEBSITE_ONBOARDING = 'https://legalxonline.com/onboarding/lawyer';
 export function HomeScreen() {
   const { user } = useAuth();
   const { me, loading: meLoading, isOnline, toggleOnline, refresh: refreshMe } = useLawyer();
+  const router = useRouter();
+  const { orders } = useWork();
+  const orderSnapshot = useResource(orders);
+  const waiting = orderSnapshot.data ? countByTab(orderSnapshot.data).new : null;
 
   const [stats, setStats] = useState<LawyerStats | null>(null);
   const [calls, setCalls] = useState<PortalConsultation[]>([]);
@@ -34,11 +41,13 @@ export function HomeScreen() {
   const verified = me?.verification_status === 'verified';
 
   const load = useCallback(async () => {
+    // The order count loads beside the rest, not ahead of it.
+    void orders.load();
     const [st, cs] = await Promise.all([getLawyerStats(), getPortalConsultations('upcoming')]);
     setStats(st);
     setCalls(cs.slice(0, 6));
     setLoading(false);
-  }, []);
+  }, [orders]);
 
   useFocusEffect(
     useCallback(() => {
@@ -120,6 +129,23 @@ export function HomeScreen() {
         <StatCard label="Minutes this month" value={stats?.minutesThisMonth ?? 0} sub="Across all consultations" valueColor={LX.info} />
       </View>
 
+      <Card>
+        <Text style={styles.sectionTitle}>Document orders</Text>
+        <Text style={styles.ordersLine}>
+          {waiting === null
+            ? orderSnapshot.error
+              ? 'Could not load your orders.'
+              : 'Loading…'
+            : waiting === 0
+              ? 'No new orders waiting.'
+              : `${waiting} new order${waiting === 1 ? '' : 's'} waiting for you to accept.`}
+        </Text>
+        <View style={styles.ordersActions}>
+          <Button label="View orders" variant="secondary" onPress={() => router.push('/(tabs)/documents')} />
+          <Button label="My services" variant="secondary" onPress={() => router.push('/services')} />
+        </View>
+      </Card>
+
       {/* Today's consultations */}
       <Card>
         <Text style={styles.sectionTitle}>Upcoming consultations</Text>
@@ -158,6 +184,8 @@ const styles = StyleSheet.create({
   kpis: { flexDirection: 'row', gap: Spacing.md },
   sectionTitle: { ...Typography.h2, color: LX.ink, marginBottom: Spacing.sm },
   list: { gap: Spacing.sm },
+  ordersLine: { ...Typography.bodyMedium, color: LX.inkMuted },
+  ordersActions: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.md, flexWrap: 'wrap' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
