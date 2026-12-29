@@ -48,3 +48,14 @@ export async function getAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? null;
 }
+
+/**
+ * Forces a new access token, for when the backend rejects the current one.
+ * Null means the session is over (Supabase then emits SIGNED_OUT itself); a
+ * network failure throws, so being offline is never mistaken for signed out.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
+  const { data, error } = await supabase.auth.refreshSession();
+  if (error?.name === 'AuthRetryableFetchError') throw error;
+  return data.session?.access_token ?? null;
+}

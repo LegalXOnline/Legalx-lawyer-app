@@ -43,3 +43,6 @@ example
 /ios
 /android
 ._*
+
+# local Gradle cache inside the native module
+.gradle/
