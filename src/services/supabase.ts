@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
+import { forgetFailedRefresh } from './refreshCooldown';
+
 /**
  * One Supabase client for the whole app.
  *
@@ -49,6 +51,7 @@ export const supabase = createClient(url, anonKey, {
  * storage, and must not be read as "signed out".
  */
 export async function hasStoredSession(): Promise<boolean> {
+  forgetFailedRefresh(supabase.auth);
   const { data, error } = await supabase.auth.getSession();
   if (data.session) return true;
   if (error?.name === 'AuthRetryableFetchError') throw error;
@@ -74,11 +77,13 @@ export async function getAccessToken(): Promise<string | null> {
 }
 
 /**
- * Forces a new access token, for when the backend rejects the current one.
+ * Forces a new access token, for when the backend rejects the current one. The
+ * server has just answered, so an earlier failed refresh says nothing now.
  * Null means the session is over (Supabase then emits SIGNED_OUT itself); a
  * network failure throws, so being offline is never mistaken for signed out.
  */
 export async function refreshAccessToken(): Promise<string | null> {
+  forgetFailedRefresh(supabase.auth);
   const { data, error } = await supabase.auth.refreshSession();
   if (error?.name === 'AuthRetryableFetchError') throw error;
   return data.session?.access_token ?? null;
