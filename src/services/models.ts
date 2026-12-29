@@ -71,3 +71,157 @@ export interface OfferingUpdate {
   pricePaise?: number;
   turnaroundDays?: number;
 }
+
+// ─── Order room (legalX-backend/docs/API_ORDER_ROOM.md) ──────────────────────
+
+export interface OpenOffer {
+  id: string;
+  serviceSlug: string;
+  serviceTitle: string;
+  /** What the client paid. Not what this lawyer will be paid. */
+  amountPaise: number;
+  expiresAt: string;
+}
+
+export interface DeclineResult {
+  ok: boolean;
+  /** Offered to other lawyers, or cancelled and refunded. */
+  outcome: 'offered' | 'cancelled';
+  duplicate: boolean;
+}
+
+export interface Deliverable {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  url: string | null;
+  createdAt: string;
+}
+
+export interface Revision {
+  id: string;
+  status: 'open' | 'replied' | 'in_review' | 'resolved';
+  orderedByAdmin: boolean;
+  note: string | null;
+  reply: string | null;
+  documentCorrect: boolean | null;
+  repliedAt: string | null;
+  reviewNote: string | null;
+  reviewRequestedAt: string | null;
+  outcome: 'redelivered' | 'superseded' | 'approved' | 'free_revision' | 'refund' | 'closed' | null;
+  decisionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface CallInfo {
+  id: string;
+  status: 'ringing' | 'active';
+  startedByMe: boolean;
+  startedAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface CallState {
+  /** Free seconds left on the order, for all its calls together. */
+  remainingSeconds: number;
+  call: CallInfo | null;
+}
+
+/** What POST call/token answers: enough to join the channel, or to stay in it. */
+export interface CallToken {
+  callId: string;
+  channel: string;
+  agoraAppId: string;
+  uid: number;
+  token: string;
+  tokenExpiresInSeconds: number;
+  status: 'ringing' | 'active';
+  startedAt: string | null;
+  expiresAt: string | null;
+  remainingSeconds: number;
+}
+
+/** What the server says this lawyer may do now. Never worked out in the app. */
+export interface RoomActions {
+  deliver: boolean;
+  quoteAddon: boolean;
+  replyToRevision: boolean;
+  editFilingDetails: boolean;
+}
+
+export interface Room {
+  orderId: string;
+  orderStatus: OrderStatus;
+  role: 'client' | 'lawyer';
+  readOnly: boolean;
+  awaitingLawyer: boolean;
+  underReview: boolean;
+  chat: { lastReadSeq: number; otherLastReadSeq: number; unread: number };
+  call: CallState & { available: boolean };
+  openAddons: number;
+  revisionsUsed: number;
+  maxRevisions: number;
+  revisions: Revision[];
+  actions: RoomActions;
+}
+
+export interface RoomMessage {
+  id: string;
+  /** Rises, but not one by one: a gap is not a lost message. */
+  seq: number;
+  mine: boolean;
+  senderRole: string;
+  body: string | null;
+  maskCategories: string[];
+  /** The url is short-lived: fetch the message again to open the file. */
+  attachment: { name: string; mime: string; url: string | null } | null;
+  createdAt: string;
+}
+
+export interface MessagePage {
+  messages: RoomMessage[];
+  hasMore: boolean;
+  lastReadSeq: number;
+  otherLastReadSeq: number;
+  unread: number;
+  readOnly: boolean;
+}
+
+export interface SentMessage {
+  message: RoomMessage;
+  /** Shown to the sender when contact details were hidden. */
+  warning: string | null;
+  flagged: boolean;
+}
+
+export interface ClientFile {
+  messageId: string;
+  seq: number;
+  name: string;
+  mime: string;
+  url: string | null;
+  createdAt: string;
+}
+
+export interface Addon {
+  id: string;
+  amountPaise: number;
+  note: string;
+  status: 'quoted' | 'paid' | 'declined' | 'cancelled';
+  payMethod: string | null;
+  returnedPaise: number | null;
+  refundedAt: string | null;
+  refundMethod: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  closedAt: string | null;
+}
+
+export type FilingValue = string | number | boolean | null;
+
+export interface FilingDetails {
+  filingDetails: Record<string, FilingValue> | null;
+  updatedAt: string | null;
+}

@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { OrderSummary, OrderWithTimeline } from './models';
+import type { DeclineResult, OpenOffer, OrderSummary, OrderWithTimeline } from './models';
 
 /**
  * The lawyer's document orders (/api/orders — only orders assigned to them).
@@ -9,7 +9,7 @@ import type { OrderSummary, OrderWithTimeline } from './models';
  * accept/start take no idempotency key; the server moves an order only from the
  * expected status, so a repeat gets a 409 instead of applying twice.
  *
- * Deliver, chat, revision and add-on quotes belong here in the next phase.
+ * Everything inside one order's room is in ./orderRoom.service.ts.
  */
 
 /** Newest first; the server sends at most 100 and has no paging. */
@@ -27,4 +27,19 @@ export function acceptOrder(id: string): Promise<{ order: OrderSummary }> {
 
 export function startOrder(id: string): Promise<{ order: OrderSummary }> {
   return api(`/api/orders/${encodeURIComponent(id)}/start`, { method: 'POST', body: {} });
+}
+
+/** Only while the order is new. The client is told the reason. Safe to repeat. */
+export function declineOrder(id: string, reason: string): Promise<DeclineResult> {
+  return api(`/api/orders/${encodeURIComponent(id)}/decline`, { method: 'POST', body: { reason } });
+}
+
+/** Orders another lawyer passed on, open to this one. Soonest to end first. */
+export async function getOpenOffers(): Promise<OpenOffer[]> {
+  return (await api<{ offers: OpenOffer[] }>('/api/orders/open-offers')).offers;
+}
+
+/** Taken at this lawyer's own listed price. Safe to repeat. */
+export function acceptOffer(id: string): Promise<{ order: OrderSummary }> {
+  return api(`/api/orders/${encodeURIComponent(id)}/accept-offer`, { method: 'POST', body: {} });
 }

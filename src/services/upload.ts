@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
-import { getAccessToken } from './supabase';
+import { ApiError, apiBaseUrl } from './api';
+import { getAccessToken, refreshAccessToken } from './supabase';
 
 /**
  * Multipart upload, over XMLHttpRequest rather than fetch.
@@ -22,14 +23,39 @@ export interface UploadFile {
   type: string;
 }
 
+/** 15 MB on a slow mobile connection, plus a sleeping backend, takes minutes. */
+const TIMEOUT_MS = 300_000;
+
+const UNREACHABLE = 'The upload did not finish. Check your connection and try again.';
+
+/** Fails with an ApiError: status 0 when no answer arrived, as in the JSON client. */
 export async function uploadMultipart<T>(
   path: string,
   file: UploadFile,
   fallbackError: string,
+  onProgress?: (fraction: number) => void,
 ): Promise<T> {
   const token = await getAccessToken();
-  if (!token) throw new Error('Please sign in to upload.');
+  try {
+    return await send<T>(path, file, token, fallbackError, onProgress);
+  } catch (err) {
+    if (!(err instanceof ApiError) || err.status !== 401) throw err;
+    // Refused before it was acted on, so sending it again is safe.
+    const fresh = await refreshAccessToken().catch(() => {
+      throw new ApiError(UNREACHABLE, 0);
+    });
+    if (!fresh) throw err;
+    return send<T>(path, file, fresh, fallbackError, onProgress);
+  }
+}
 
+async function send<T>(
+  path: string,
+  file: UploadFile,
+  token: string | null,
+  fallbackError: string,
+  onProgress?: (fraction: number) => void,
+): Promise<T> {
   const body = new FormData();
   if (Platform.OS === 'web') {
     // The browser's FormData has no idea what {uri, name, type} means — it
@@ -40,29 +66,36 @@ export async function uploadMultipart<T>(
     body.append('file', file as unknown as Blob);
   }
 
-  const base = process.env.EXPO_PUBLIC_API_URL ?? 'https://legalx-backend-gl4b.onrender.com';
-
   return new Promise<T>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${base}${path}`);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.open('POST', `${apiBaseUrl()}${path}`);
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     // Without this the request waits forever on a stalled connection, and the
     // upload slot spins with nothing to report.
-    xhr.timeout = 120_000;
+    xhr.timeout = TIMEOUT_MS;
+
+    if (onProgress) {
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total));
+      };
+    }
 
     xhr.onload = () => {
-      let parsed: { error?: string } = {};
+      let parsed: { error?: string; code?: string } | null = null;
       try {
         parsed = JSON.parse(xhr.responseText);
       } catch {
         // A proxy timing out returns HTML, not JSON.
       }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(parsed as T);
-      else reject(new Error(parsed.error || fallbackError));
+      const ok = xhr.status >= 200 && xhr.status < 300;
+      if (ok && parsed) resolve(parsed as T);
+      // A 200 that is not JSON came from a proxy: we do not know what happened.
+      else reject(new ApiError(parsed?.error || fallbackError, ok ? 502 : xhr.status, parsed?.code));
     };
 
-    xhr.onerror = () => reject(new Error('Upload failed. Check your connection and try again.'));
-    xhr.ontimeout = () => reject(new Error('That upload timed out. Please try again.'));
+    xhr.onerror = () => reject(new ApiError(UNREACHABLE, 0));
+    xhr.onabort = () => reject(new ApiError(UNREACHABLE, 0));
+    xhr.ontimeout = () => reject(new ApiError('That upload timed out. Please try again.', 0));
 
     xhr.send(body);
   });

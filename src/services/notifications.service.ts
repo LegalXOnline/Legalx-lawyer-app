@@ -9,23 +9,20 @@ export interface AppNotification {
   type: string;
   is_read: boolean;
   link: string | null;
+  /** Where it leads, for order notifications. Read it with notificationTarget. */
+  data?: unknown;
   created_at: string;
 }
 
-export async function getNotifications(
-  params: { page?: number; pageSize?: number } = {},
-): Promise<{ notifications: AppNotification[]; total: number; unread: number }> {
-  const qs = new URLSearchParams(
-    Object.entries(params).reduce<Record<string, string>>((acc, [k, v]) => {
-      if (v !== undefined) acc[k] = String(v);
-      return acc;
-    }, {}),
-  ).toString();
-  try {
-    return await api(`/api/notifications${qs ? `?${qs}` : ''}`);
-  } catch {
-    return { notifications: [], total: 0, unread: 0 };
-  }
+export interface NotificationFeed {
+  notifications: AppNotification[];
+  total: number;
+  unread: number;
+}
+
+/** Newest first. */
+export function getNotifications(page = 1, pageSize = 30): Promise<NotificationFeed> {
+  return api(`/api/notifications?page=${page}&pageSize=${pageSize}`);
 }
 
 export async function markNotificationRead(id: string): Promise<void> {
