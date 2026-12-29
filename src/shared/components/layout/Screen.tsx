@@ -2,6 +2,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useKeyboardHeight } from '@shared/hooks/useKeyboardHeight';
 import { Icon } from '@shared/components/primitives/Icon';
 import { LX, Layout, Spacing, Typography } from '@theme';
 
@@ -38,6 +39,9 @@ export function Screen({
   flush,
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  // Android no longer shrinks the window for the keyboard; without this the last
+  // fields and the button under them cannot be scrolled into view.
+  const keyboard = useKeyboardHeight();
 
   const header = title ? (
     <View style={[styles.header, flush && styles.headerFlush]}>
@@ -69,7 +73,10 @@ export function Screen({
     <View style={[styles.root, { paddingTop: insets.top + Spacing.sm }]}>
       {header}
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingHorizontal: padding }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingHorizontal: padding, paddingBottom: Spacing.xxxl + keyboard },
+        ]}
         showsVerticalScrollIndicator={false}
         // So a Save button works on the first tap while the keyboard is open.
         keyboardShouldPersistTaps="handled"
@@ -106,5 +113,5 @@ const styles = StyleSheet.create({
   back: { width: Layout.minTapTarget, height: Layout.minTapTarget, justifyContent: 'center' },
   title: { ...Typography.display, fontSize: 26, color: LX.ink },
   subtitle: { ...Typography.bodySmall, color: LX.inkMuted, marginTop: 2 },
-  content: { paddingBottom: Spacing.xxxl, gap: Spacing.lg },
+  content: { gap: Spacing.lg },
 });

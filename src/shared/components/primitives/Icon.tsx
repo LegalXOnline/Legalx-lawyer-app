@@ -22,7 +22,14 @@ export type IconName =
   | 'lock'
   | 'power'
   | 'inbox'
-  | 'alert';
+  | 'alert'
+  | 'mic'
+  | 'mic-off'
+  | 'speaker'
+  | 'paperclip'
+  | 'send'
+  | 'upload'
+  | 'edit';
 
 interface IconProps {
   name: IconName;
@@ -86,6 +93,22 @@ export function Icon({ name, size = 22, color = LX.ink, strokeWidth = 2 }: IconP
         </>
       )}
       {name === 'power' && <Path d="M18.4 6.6a9 9 0 1 1-12.8 0M12 2v10" {...common} />}
+      {name === 'mic' && (
+        <>
+          <Rect x="9" y="2" width="6" height="12" rx="3" {...common} />
+          <Path d="M5 11a7 7 0 0 0 14 0M12 18v4" {...common} />
+        </>
+      )}
+      {name === 'mic-off' && (
+        <Path d="M2 2l20 20M9 9v2a3 3 0 0 0 5 2.2M15 9.3V5a3 3 0 0 0-5.9-.7M5 11a7 7 0 0 0 11.6 5.3M19 11a7 7 0 0 1-.3 2M12 18v4" {...common} />
+      )}
+      {name === 'speaker' && <Path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" {...common} />}
+      {name === 'paperclip' && (
+        <Path d="M21.4 11.1l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" {...common} />
+      )}
+      {name === 'send' && <Path d="M12 19V5M5 12l7-7 7 7" {...common} />}
+      {name === 'upload' && <Path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" {...common} />}
+      {name === 'edit' && <Path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" {...common} />}
       {name === 'inbox' && (
         <Path d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5h13l3.5 7v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6z" {...common} />
       )}

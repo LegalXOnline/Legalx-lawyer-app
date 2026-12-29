@@ -5,6 +5,12 @@ import { Platform } from 'react-native';
 
 import { api } from './api';
 
+/** The order whose chat is on screen: its messages need no banner as well. */
+let openChat: string | null = null;
+export function setOpenChat(orderId: string | null) {
+  openChat = orderId;
+}
+
 /**
  * Native push.
  *
@@ -17,11 +23,12 @@ import { api } from './api';
 /** Foreground behaviour. A ring should interrupt; an update should not. */
 Notifications.setNotificationHandler({
   handleNotification: async (notification) => {
-    const kind = notification.request.content.data?.kind;
+    const { kind, event, orderId } = notification.request.content.data ?? {};
+    const reading = event === 'chat_message' && openChat !== null && orderId === openChat;
     return {
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: kind === 'call' || kind === 'message',
+      shouldShowBanner: !reading,
+      shouldShowList: !reading,
+      shouldPlaySound: !reading && (kind === 'call' || kind === 'message'),
       shouldSetBadge: false,
     };
   },
@@ -33,7 +40,7 @@ async function ensureAndroidChannels() {
   // A call needs its own channel: Android ties sound and importance to the
   // channel, and a ring delivered on the default one is silent by policy.
   await Notifications.setNotificationChannelAsync('calls', {
-    name: 'Consultation calls',
+    name: 'Calls',
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
     vibrationPattern: [0, 400, 250, 400],
@@ -44,7 +51,7 @@ async function ensureAndroidChannels() {
   // the channel, so a message delivered on the default one is silent by policy
   // — which in a paid consultation reads as the message never arriving.
   await Notifications.setNotificationChannelAsync('messages', {
-    name: 'Consultation messages',
+    name: 'Messages',
     importance: Notifications.AndroidImportance.HIGH,
     sound: 'default',
     vibrationPattern: [0, 200],
