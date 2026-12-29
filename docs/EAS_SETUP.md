@@ -58,3 +58,5 @@ node scripts/check-native-deps.mjs path\to\downloaded.apk
   true secret, but we still keep the Supabase pair out of git.
 - For local development, copy `.env.example` to `.env` and fill the three values
   (this file is git-ignored). `npx expo start` reads `.env`; EAS does not.
+- Push notifications need Firebase as well: see [PUSH_SETUP.md](PUSH_SETUP.md). Without
+  it the build still works, only without push.

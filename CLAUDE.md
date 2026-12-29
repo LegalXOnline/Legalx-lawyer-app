@@ -1,8 +1,7 @@
 # CLAUDE.md — Legalx-lawyer-app  (NEW native lawyer Android app)
 
-github.com/LegalXOnline/Legalx-lawyer-app. **No app code yet** — this file and a
-placeholder README are the only contents. This repo will hold the **native
-lawyer Android app**.
+github.com/LegalXOnline/Legalx-lawyer-app. This repo holds the
+**native lawyer Android app**.
 
 ---
 
@@ -80,6 +79,11 @@ filing details, delivery, revisions), decline and open offers, orders needing
 action on Home, the notifications list and push routing. Rules live in
 `src/features/room/*.ts` (no React, tested); screens only draw them.
 
-**Not yet built (follow-up phases):** earnings/payouts work; the live
-consultation room; native onboarding (web only). See
-`docs/PWA_PARITY.md` for the API gaps.
+**S4b + S5 done (branch `feat/S4b-S5-consult-earnings`):** online switch and
+heartbeat, incoming consultations and the chat/voice/video room, earnings and
+payouts, bank/tax/profile settings, push setup (`docs/PUSH_SETUP.md`), and one
+design pass over every screen. Bank details live in screen memory only: never
+store, log or cache them. A screen's main action goes in `Screen`'s `footer`.
+
+**Not yet built:** native onboarding (web only). Calls, video and push still need
+a check on a real phone. See `docs/PWA_PARITY.md`.

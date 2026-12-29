@@ -27,6 +27,7 @@ npx eslint .             # lint  (npm run lint wraps expo lint; see note below)
 > directly with `npx eslint .` until that's fixed — the config is the same.
 
 Preview APK and EAS env setup: see [docs/EAS_SETUP.md](docs/EAS_SETUP.md).
+Push notifications (Firebase): see [docs/PUSH_SETUP.md](docs/PUSH_SETUP.md).
 PWA feature parity checklist: see [docs/PWA_PARITY.md](docs/PWA_PARITY.md).
 
 ## Structure
@@ -38,12 +39,14 @@ src/
     (tabs)/       index (Home), consultations, documents, earnings, profile
     orders/[id]   one document order
     services/     the documents a lawyer offers (list, set up, edit)
+    consultation/[id]  a live chat, voice or video consultation
+    settings/     public profile, consultation rates, tax, bank account
   features/       one folder per area (auth, home, consultations, …)
   services/       the ONLY place that talks to the network (Bearer token)
-  providers/      Auth, Lawyer (availability + heartbeat), Lock (biometric)
+  providers/      Auth, Lawyer (availability + heartbeat), Work, Incoming (ring), Lock
   shared/         components, format helpers
   theme/          dark design tokens (black / charcoal / gold)
-modules/          call-service native module (Android foreground service)
+modules/          call-service (foreground service, ringtone), secure-screen
 plugins/          withAbiFilters.js (trims the Agora payload)
 scripts/          check-native-deps.mjs (verifies the trimmed APK)
 ```

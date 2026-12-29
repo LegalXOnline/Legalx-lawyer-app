@@ -2,7 +2,9 @@
 
 **Source of truth:** the live lawyer PWA in `legalx-web-live`
 (`app/lawyer-dashboard/*`, `app/onboarding/lawyer`, `components/consultation/*`,
-`hooks/useWebPush.ts`, `lib/api.ts`). Audited 2026-12-08 for Phase L0.
+`hooks/useWebPush.ts`, `lib/api.ts`). Audited 2026-12-08 for Phase L0; every
+row brought up to date 2026-12-29 (S4b/S5). What is left is marked **Left out** or
+**web only**, with the reason.
 
 This is a **checklist, not a spec to copy pixel-for-pixel**. The PWA is
 cookie + CSRF, light-on-dark Tailwind, Next.js. The native app is **Bearer
@@ -20,13 +22,13 @@ needed for parity except where §3 lists a gap.
 
 | PWA behaviour | Where (PWA) | Backend endpoint(s) | Native equivalent |
 |---|---|---|---|
-| Role gate — only `role==='lawyer'` enters; others bounced to login | `lawyer-dashboard/layout.tsx:45` via `apiGetMe()` | `GET /api/auth/me` | `AuthGate` mirrors `android-ios`: non-lawyer → a Portal-notice screen ("use the client app / web admin"). Lawyer-only shell. |
-| Online/offline toggle (advocate availability intent) | `layout.tsx:69` `handleToggleOnline` | `PATCH /api/lawyers/me/status` `{isOnline}` → `{heartbeatIntervalMs}` | Toggle in Home header / Profile. Body key **must** be `isOnline`. |
-| Availability heartbeat (renews the lease while portal open) | `layout.tsx:105` `beat()` | `POST /api/lawyers/me/heartbeat` → `{renewed, heartbeatIntervalMs}` | Foreground interval while online; server owns cadence; `renewed:false` ⇒ flip to offline. Pair with the Android call foreground service for background calls. |
+| Role gate — only `role==='lawyer'` enters; others bounced to login | `lawyer-dashboard/layout.tsx:45` via `apiGetMe()` | `GET /api/auth/me` | **Done.** A client or admin account sees a notice and can only sign out. |
+| Online/offline toggle (advocate availability intent) | `layout.tsx:69` `handleToggleOnline` | `PATCH /api/lawyers/me/status` `{isOnline}` → `{heartbeatIntervalMs}` | **Done** (S5). On Home. Shows what the server confirmed, and says so when a change did not go through. |
+| Availability heartbeat (renews the lease while portal open) | `layout.tsx:105` `beat()` | `POST /api/lawyers/me/heartbeat` → `{renewed, heartbeatIntervalMs}` | **Done** (S5). While the app is open and online, at the server's cadence; `renewed:false` shows offline. The lease is about 90 s (`PRESENCE.md`), so leaving the app takes the lawyer offline soon after: there is no background heartbeat, by the backend's design. |
 | Opening with no connection | — | — | **Done** (S4). The app opens on the last confirmed profile and checks again later; only a 401 or 403 from the server signs out. |
-| Session-expiry handling (redirect to login on 401) | `layout.tsx:90` `SESSION_EXPIRED_EVENT` | — | Supabase auto-refresh + `AuthProvider.onAuthStateChange('SIGNED_OUT')` already clears the user (reuse `android-ios`). |
-| Verification gate (pending / rejected lawyers can't use the dashboard) | `lawyer-dashboard/page.tsx:91` | `LawyerMe.verification_status` from `GET /api/lawyers/me` | A gate screen for `pending_verification` / `rejected` / incomplete onboarding, pointing to the **web** onboarding (see §7). |
-| Incoming call ring (real-time) | `components/consultation/IncomingCallListener.tsx` (SSE) | `GET /api/notifications/stream` (SSE), `GET /api/consultations/incoming` | **Native uses push, not SSE:** FCM/APNs via Expo on the `calls` channel (MAX importance, sound). Reuse `android-ios/src/services/push.service.ts`. Deep-link the tap into the consultation room. |
+| Session-expiry handling (redirect to login on 401) | `layout.tsx:90` `SESSION_EXPIRED_EVENT` | — | **Done** (L0). |
+| Verification gate (pending / rejected lawyers can't use the dashboard) | `lawyer-dashboard/page.tsx:91` | `LawyerMe.verification_status` from `GET /api/lawyers/me` | **Done.** Pending, rejected and unfinished accounts see why, with a link to the website where one helps. |
+| Incoming call ring (real-time) | `components/consultation/IncomingCallListener.tsx` (SSE) | `GET /api/notifications/stream` (SSE), `GET /api/consultations/incoming` | **Built, needs a real phone** (S5). Open: `/incoming` is polled and the ring fills the screen, with accept and decline. Background or closed: a push on the `calls` channel with its own sound. Push needs `docs/PUSH_SETUP.md`. A locked app asks for the unlock first. |
 
 **Auth routes** (all Bearer-able, reuse `android-ios/src/services/auth.service.ts`):
 `POST /api/auth/signup/request-otp`, `POST /api/auth/signup/verify-otp`,
@@ -43,13 +45,13 @@ PWA: `app/lawyer-dashboard/page.tsx`
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Greeting + today's date | — | Home header, dark theme. |
-| KPI cards: consultations this month, avg rating, earned this month (before commission), minutes this month | `GET /api/lawyers/me/stats` → `LawyerStats` | Stat cards. Numbers come from the server — never computed on device. |
-| "Today's Consultations" list (next 6 upcoming) + Join Now on active | `GET /api/consultations/lawyer?status=upcoming` → `PortalConsultation[]` | List with join action; honest empty state ("Go online to start accepting clients"). |
-| Push-enable toggle (`PushToggle`) | push routes (§6) | Native push permission prompt + register. |
-| Profile strength meter (bio / photo / barNumber) | from `LawyerMe.profile` | Optional; low priority. |
-| Quick actions → documents / settings / payouts | — | Nav shortcuts to the other tabs. |
-| Refresh on focus (counts were stale after a call) | — | Re-fetch on screen focus (React Navigation `useFocusEffect`). |
+| Greeting + today's date | — | **Done.** Greeting only; the phone already shows the date. |
+| KPI cards: consultations this month, avg rating, earned this month (before commission), minutes this month | `GET /api/lawyers/me/stats` → `LawyerStats` | **Done.** Shows `netThisMonth` (after fee and TDS) instead of the gross figure, so it agrees with Earnings. |
+| "Today's Consultations" list (next 6 upcoming) + Join Now on active | `GET /api/consultations/lawyer?status=upcoming` → `PortalConsultation[]` | **Done** (S5). A running consultation is on top of Home with Rejoin. The server has no scheduled consultations, so there is no "upcoming" list. |
+| Push-enable toggle (`PushToggle`) | push routes (§6) | **Done** (S5). Asked once after signing in; Home says when notifications are off and opens the phone's settings. |
+| Profile strength meter (bio / photo / barNumber) | from `LawyerMe.profile` | **Left out.** It is wrong on the website (B4) and nothing depends on it. |
+| Quick actions → documents / settings / payouts | — | **Done.** The tabs and the Profile list. |
+| Refresh on focus (counts were stale after a call) | — | **Done.** |
 
 ## 2. Consultations  →  **Consultations tab**
 
@@ -57,11 +59,11 @@ PWA: `app/lawyer-dashboard/consultations/page.tsx`
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Tabbed list: pending / upcoming / completed / cancelled | `GET /api/consultations/lawyer?status=<status>` → `PortalConsultation[]` | Segmented tabs + list, dark cards. |
-| Card: client name, type chip (chat/voice/video), status, fee (₹), duration, client's case note | (in `PortalConsultation`) | Card with type/status chips; show `caseNote`. |
-| Join call/chat (upcoming/active/pending) | → consultation room (§8) | Navigate to room; fetch `GET /api/consultations/:id/agora-token`. |
-| Mark complete (+ post-call note) | `PATCH /api/consultations/:id/complete` `{postCallNote}` | Complete action with a note field. |
-| Refresh on focus | — | `useFocusEffect`. |
+| Tabbed list: pending / upcoming / completed / cancelled | `GET /api/consultations/lawyer?status=<status>` → `PortalConsultation[]` | **Done** (S5). Tabs use the server's own statuses. |
+| Card: client name, type chip (chat/voice/video), status, fee (₹), duration, client's case note | (in `PortalConsultation`) | **Done** (S5). No case note: the server does not send one. |
+| Join call/chat (upcoming/active/pending) | → consultation room (§8) | **Done** (S5). Always asks first, so a link or a tap cannot turn on the microphone. |
+| Mark complete (+ post-call note) | `PATCH /api/consultations/:id/complete` `{postCallNote}` | **Left out.** Ending the consultation completes it, and the server ignores the note. |
+| Refresh on focus | — | **Done.** |
 
 ## 3. Documents  →  **Documents tab**  (L1 + L4 + S4, 2026-12-29)
 
@@ -113,10 +115,10 @@ PWA: `app/lawyer-dashboard/payouts/page.tsx`
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Summary cards: this-cycle pending (after TDS), total earned (all-time net), TDS rate | `GET /api/lawyers/payouts` → `PayoutSummary` | Stat cards. All figures from the server. |
-| PAN-missing warning (20% vs 10% TDS) | `PayoutSummary.hasPan` | Warning banner → deep-link to Profile PAN field. |
-| Payout history table, expandable per cycle (consultation / drafting / verification earnings, platform fee, gross, TDS, net, status) | `PayoutSummary.cycles[]` (`PayoutCycle`) | List of expandable rows (a native table is a vertical card list). |
-| "Monthly Statement (PDF)" button | ⚠ **non-functional in PWA — Bug B2** | Omit or disable until a real statement endpoint exists. |
+| Summary cards: this-cycle pending (after TDS), total earned (all-time net), TDS rate | `GET /api/lawyers/payouts` → `PayoutSummary` | **Done** (S5). Also shows money on hold. |
+| PAN-missing warning (20% vs 10% TDS) | `PayoutSummary.hasPan` | **Done** (S5). Opens Tax details. A missing bank account is flagged the same way. |
+| Payout history table, expandable per cycle (consultation / drafting / verification earnings, platform fee, gross, TDS, net, status) | `PayoutSummary.cycles[]` (`PayoutCycle`) | **Done** (S5). Tap a payout to see gross, fee, TDS and net, and why one is on hold. The per-type split is left out: the server puts order income under "consultation". |
+| "Monthly Statement (PDF)" button | ⚠ **non-functional in PWA — Bug B2** | **Left out** until the backend has a statement endpoint (B2). |
 
 ## 5. Settings / Profile  →  **Profile tab**
 
@@ -124,13 +126,13 @@ PWA: `app/lawyer-dashboard/settings/page.tsx`
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Load profile + services + payout details | `GET /api/lawyers/settings` → `LawyerSettings` | Profile form. |
-| Save all | `PATCH /api/lawyers/settings` (partial `LawyerSettings`) | Save button. |
-| Professional profile: first/last name, firm, LinkedIn, bio (≤500), courts practiced, languages | (in `LawyerSettings`) | Form fields + chip multi-selects. |
-| Profile photo upload | `POST /api/upload/lawyer-doc?docType=profile_photo` → `{path}`; shown via `GET /api/lawyers/:id/photo` | `expo-document-picker`/image picker + `uploadMultipart` (reuse `android-ios/src/services/upload.ts`). |
-| Service config: drafting / verification / consultation toggles; consultation types; **per-channel ₹/min rates (chat/voice/video, floor ₹25/min)** | (in `LawyerSettings`) | Toggles + rate inputs. **Validate ≥ ₹25/min client-side for UX, but the server is the authority** — display server numbers, never compute money. |
-| Payout & tax: bank account holder name, IFSC, UPI, GST, PAN | (in `LawyerSettings`) | Form. **Bank account number is write-once at onboarding (stored encrypted); not editable here** — mirror the PWA's "contact support" note. |
-| Sign out | `POST /api/auth/logout` + Supabase `signOut` | Reuse `AuthProvider.signOut` (also unregisters this device's push token). |
+| Load profile + services + payout details | `GET /api/lawyers/settings` → `LawyerSettings` | **Done** (S5). One screen each: public profile, consultations, tax, bank. |
+| Save all | `PATCH /api/lawyers/settings` (partial `LawyerSettings`) | **Done** (S5). Each screen saves only its own fields; leaving with changes asks first. |
+| Professional profile: first/last name, firm, LinkedIn, bio (≤500), courts practiced, languages | (in `LawyerSettings`) | **Done** (S5). |
+| Profile photo upload | `POST /api/upload/lawyer-doc?docType=profile_photo` → `{path}`; shown via `GET /api/lawyers/:id/photo` | **Done** (S5). JPG or PNG up to 5 MB. |
+| Service config: drafting / verification / consultation toggles; consultation types; **per-channel ₹/min rates (chat/voice/video, floor ₹25/min)** | (in `LawyerSettings`) | **Done** (S5). The server is the authority on rates; its message is shown. |
+| Payout & tax: bank account holder name, IFSC, UPI, GST, PAN | (in `LawyerSettings`) | **Done** (S5). The bank account can be replaced through `PUT /api/lawyers/me/bank-details`; only the last four digits come back. It is kept in the screen's memory only, and the bank and tax screens block screenshots. |
+| Sign out | `POST /api/auth/logout` + Supabase `signOut` | **Done.** |
 
 ## 6. Notifications
 
@@ -142,7 +144,7 @@ PWA: `app/lawyer-dashboard/notifications/page.tsx` (`NotificationsFeed`) +
 | Notifications feed (unread count) | `GET /api/notifications?page&pageSize` → `{notifications,total,unread}` | **Done** (S4). Bell on Home; latest 100. |
 | Mark one / all read | `PATCH /api/notifications/:id/read`, `PATCH /api/notifications/read-all` | **Done** (S4). Tap to read, and "Mark all read". Opening a chat reads its row. |
 | Tap opens the right screen | `data` `{orderId, event, screen}`; `link` for older rows | **Done** (S4), for the list and for pushes, including one that starts the app. Unknown screens open the order. A foreground `call_incoming` opens the call screen if it is still ringing. |
-| **Push subscription** | PWA: `GET /api/notifications/push/key` (VAPID) + `POST /subscribe` + `POST /unsubscribe` | **Native differs:** Expo push token via FCM/APNs → `POST /api/notifications/device/register` `{token,platform,deviceName}` and `POST /api/notifications/device/unregister` `{token}`. Reuse `android-ios/src/services/push.service.ts`. No VAPID on device. |
+| **Push subscription** | PWA: `GET /api/notifications/push/key` (VAPID) + `POST /subscribe` + `POST /unsubscribe` | **Built** (S5), needs Firebase: see `docs/PUSH_SETUP.md`. |
 
 ## 7. Lawyer onboarding  →  **web only (for now)**
 
@@ -162,16 +164,20 @@ PWA: `components/consultation/{ChatRoom,VideoRoom,IncomingCallListener}.tsx`
 
 | Feature | Backend endpoint | Native equivalent |
 |---|---|---|
-| Fetch call credentials | `GET /api/consultations/:id/agora-token` → `AgoraSession` | Reuse `android-ios` `getAgoraSession` + `useAgoraEngine`. |
-| Report media connected (starts billing clock) | `POST /api/consultations/:id/media-connected` | Reuse `reportMediaConnected`. |
-| End call | `POST /api/consultations/:id/end` | Reuse `endConsultation`. |
-| Chat: messages + send + attachments | `GET/POST /api/consultations/:id/messages`, `POST /api/upload/chat-attachment`, `GET /api/consultations/:id/attachment` | Reuse `android-ios` consultation chat service. |
-| Android background capture | — | `modules/call-service` foreground service (reuse). |
+| Fetch call credentials | `GET /api/consultations/:id/agora-token` → `AgoraSession` | **Done** (S5). Renewed before it expires. |
+| Report media connected (starts billing clock) | `POST /api/consultations/:id/media-connected` | **Done** (S5). Only once the other side is really heard or seen. |
+| End call | `POST /api/consultations/:id/end` | **Done** (S5). Also `peer_left` when the client drops out, and the wait while they add money. |
+| Chat: messages + send + attachments | `GET/POST /api/consultations/:id/messages`, `POST /api/upload/chat-attachment`, `GET /api/consultations/:id/attachment` | **Done** (S5). PDF, JPG and PNG. |
+| Android background capture | — | **Built, needs a real phone** (S5). |
 
-**L0 scope note:** the call/chat room is the largest surface and depends on the
-Agora native module + foreground service. L0 **scaffolds the app and the 5 tabs
-with real data**; wiring the live consultation room is a follow-up phase (the
-tabs link to it, and the port reuses `android-ios` wholesale).
+**Gaps found against the API (backend not changed):**
+
+- `GET …/messages` returns the **oldest 500** messages, so a longer chat would not
+  show its newest ones.
+- The ring says the first 5 minutes do not earn. How a client's free credit is
+  split is not in the payload, so the app does not try to say more.
+- `fee` on a listed consultation is the charge when there was one, else the rate
+  per minute. The app words the two differently.
 
 ---
 
@@ -200,11 +206,13 @@ tabs link to it, and the port reuses `android-ios` wholesale).
 
 ---
 
-## Needs a real phone (S4)
+## Needs a real phone
 
 None of this can be proved by tests or an export:
 
-- Calls: audio both ways, earpiece and speaker, mute, the microphone prompt, and a
+- Consultations: voice and video both ways, switching camera, the ring in every
+  state of the app, and the money clock starting only once both are in.
+- Calls on an order: audio both ways, earpiece and speaker, mute, the microphone prompt, and a
   call to and from the website.
 - A call left in the background or with the screen off for over three minutes:
   the token must be renewed and the ongoing-call notification must stay.
