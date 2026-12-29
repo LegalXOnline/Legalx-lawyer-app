@@ -1,3 +1,3 @@
-import { DocumentsScreen } from '@features/documents/DocumentsScreen';
+import { OrdersScreen } from '@features/orders/OrdersScreen';
 
-export default DocumentsScreen;
+export default OrdersScreen;

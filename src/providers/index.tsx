@@ -5,6 +5,7 @@
  *   SafeAreaProvider        — required by react-native-safe-area-context
  *   AuthProvider            — session + signed-in user
  *   LawyerProvider          — the advocate's record, availability, heartbeat
+ *   WorkProvider            — the lawyer's document orders and services
  *   LockProvider            — optional biometric app lock (renders the overlay)
  */
 import type { ReactNode } from 'react';
@@ -14,6 +15,7 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import { AuthProvider } from './AuthProvider';
 import { LawyerProvider } from './LawyerProvider';
 import { LockProvider } from './LockProvider';
+import { WorkProvider } from './WorkProvider';
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -23,7 +25,9 @@ export function Providers({ children }: { children: ReactNode }) {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <AuthProvider>
           <LawyerProvider>
-            <LockProvider>{children}</LockProvider>
+            <WorkProvider>
+              <LockProvider>{children}</LockProvider>
+            </WorkProvider>
           </LawyerProvider>
         </AuthProvider>
       </SafeAreaProvider>

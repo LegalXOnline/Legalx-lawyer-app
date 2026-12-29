@@ -20,6 +20,8 @@ export function SegmentedTabs<T extends string>({
   return (
     <ScrollView
       horizontal
+      // A horizontal ScrollView otherwise stretches to fill a fixed-height column.
+      style={styles.scroller}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.track}
     >
@@ -40,6 +42,7 @@ export function SegmentedTabs<T extends string>({
 }
 
 const styles = StyleSheet.create({
+  scroller: { flexGrow: 0 },
   track: {
     gap: Spacing.xs,
     padding: Spacing.xs,

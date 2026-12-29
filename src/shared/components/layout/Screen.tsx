@@ -1,7 +1,8 @@
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ReactNode } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Icon } from '@shared/components/primitives/Icon';
 import { LX, Layout, Spacing, Typography } from '@theme';
 
 interface ScreenProps {
@@ -11,6 +12,8 @@ interface ScreenProps {
   subtitle?: string;
   /** Element pinned to the right of the title (e.g. an online toggle). */
   headerRight?: ReactNode;
+  /** Shows a back button before the title (screens pushed over the tabs). */
+  onBack?: () => void;
   /** Scrollable body (default true). Set false for screens that own their list. */
   scroll?: boolean;
   refreshing?: boolean;
@@ -28,6 +31,7 @@ export function Screen({
   title,
   subtitle,
   headerRight,
+  onBack,
   scroll = true,
   refreshing,
   onRefresh,
@@ -37,6 +41,11 @@ export function Screen({
 
   const header = title ? (
     <View style={[styles.header, flush && styles.headerFlush]}>
+      {onBack ? (
+        <Pressable onPress={onBack} hitSlop={8} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
+          <Icon name="chevron-left" color={LX.ink} />
+        </Pressable>
+      ) : null}
       <View style={styles.headerText}>
         <Text style={styles.title}>{title}</Text>
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
@@ -62,6 +71,8 @@ export function Screen({
       <ScrollView
         contentContainerStyle={[styles.content, { paddingHorizontal: padding }]}
         showsVerticalScrollIndicator={false}
+        // So a Save button works on the first tap while the keyboard is open.
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           onRefresh ? (
             <RefreshControl
@@ -92,6 +103,7 @@ const styles = StyleSheet.create({
   },
   headerFlush: {},
   headerText: { flex: 1 },
+  back: { width: Layout.minTapTarget, height: Layout.minTapTarget, justifyContent: 'center' },
   title: { ...Typography.display, fontSize: 26, color: LX.ink },
   subtitle: { ...Typography.bodySmall, color: LX.inkMuted, marginTop: 2 },
   content: { paddingBottom: Spacing.xxxl, gap: Spacing.lg },

@@ -5,13 +5,21 @@ import { Icon } from '@shared/components/primitives/Icon';
 import { LX, Spacing, Typography } from '@theme';
 
 /** Shown when a fetch fails, with a retry — distinct from an empty result. */
-export function ErrorState({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+export function ErrorState({
+  title = 'Something went wrong',
+  message,
+  onRetry,
+}: {
+  title?: string;
+  message?: string;
+  onRetry?: () => void;
+}) {
   return (
     <View style={styles.wrap}>
       <View style={styles.badge}>
         <Icon name="alert" size={26} color={LX.danger} />
       </View>
-      <Text style={styles.title}>Something went wrong</Text>
+      <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message ?? 'Please try again in a moment.'}</Text>
       {onRetry ? (
         <View style={styles.action}>
