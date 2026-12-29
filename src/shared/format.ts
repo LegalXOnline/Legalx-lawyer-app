@@ -22,3 +22,18 @@ export function greeting(d = new Date()): string {
   if (h < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+/**
+ * The one paise → rupees formatter for order and service amounts. Display only.
+ * Grouped by hand (₹1,23,456) so it reads the same whatever the phone's Intl
+ * data is, and a missing amount is a dash rather than a made-up ₹0.
+ */
+export function formatPaise(paise: number | null | undefined): string {
+  if (paise == null || !Number.isFinite(paise)) return '—';
+  const abs = Math.abs(Math.round(paise));
+  const whole = String(Math.floor(abs / 100));
+  const fraction = abs % 100;
+  const head = whole.slice(0, -3).replace(/\B(?=(\d\d)+$)/g, ',');
+  const grouped = head ? `${head},${whole.slice(-3)}` : whole;
+  return `${paise < 0 ? '-' : ''}₹${grouped}${fraction ? `.${String(fraction).padStart(2, '0')}` : ''}`;
+}
