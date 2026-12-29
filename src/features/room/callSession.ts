@@ -58,6 +58,8 @@ const LEFT_GRACE_MS = 3_000;
 /** A dropped connection gets longer: they may be in a lift. */
 const DROPPED_GRACE_MS = 45_000;
 const END_ATTEMPTS = 3;
+/** How long a request may go unanswered before another is tried. */
+const STALLED_MS = 30_000;
 
 /** About a minute before it runs out, or halfway for a short one. */
 export function renewAfterMs(lifetimeSeconds: number): number {
@@ -82,8 +84,11 @@ export function createCallSession(deps: CallDeps) {
   let pollAt = Infinity;
   let joinBy = Infinity;
   let otherGoneBy = Infinity;
-  let renewing = false;
-  let polling = false;
+  let renewedAt = -Infinity;
+  // In-flight marks with an expiry: in the background a stalled request may
+  // never time out, and must not block every renewal after it.
+  let renewBusyUntil = 0;
+  let pollBusyUntil = 0;
 
   const over = () => snapshot.phase === 'ended';
 
@@ -121,7 +126,8 @@ export function createCallSession(deps: CallDeps) {
   }
 
   function applyToken(call: CallToken) {
-    renewAt = deps.now() + renewAfterMs(call.tokenExpiresInSeconds);
+    renewedAt = deps.now();
+    renewAt = renewedAt + renewAfterMs(call.tokenExpiresInSeconds);
     applyTiming(call.status, call.remainingSeconds);
   }
 
@@ -137,8 +143,8 @@ export function createCallSession(deps: CallDeps) {
   }
 
   async function renew() {
-    if (!callId || renewing) return;
-    renewing = true;
+    if (!callId || deps.now() < renewBusyUntil) return;
+    renewBusyUntil = deps.now() + STALLED_MS;
     try {
       const call = await deps.token(callId);
       if (over()) return;
@@ -147,13 +153,13 @@ export function createCallSession(deps: CallDeps) {
     } catch (err) {
       if (!over() && !refused(err)) renewAt = deps.now() + RETRY_MS;
     } finally {
-      renewing = false;
+      renewBusyUntil = 0;
     }
   }
 
   async function poll() {
-    if (!callId || polling) return;
-    polling = true;
+    if (!callId || deps.now() < pollBusyUntil) return;
+    pollBusyUntil = deps.now() + STALLED_MS;
     try {
       const { call, remainingSeconds } = await deps.state();
       if (over()) return;
@@ -166,7 +172,7 @@ export function createCallSession(deps: CallDeps) {
     } catch (err) {
       if (!over() && !refused(err)) pollAt = deps.now() + RETRY_MS;
     } finally {
-      polling = false;
+      pollBusyUntil = 0;
     }
   }
 
@@ -202,7 +208,9 @@ export function createCallSession(deps: CallDeps) {
       tick();
     },
     tokenExpiring: () => {
-      renewAt = 0;
+      // Near the free limit every new token is short too, and Agora warns about
+      // each one at once: without this gap that would be an endless loop.
+      renewAt = Math.min(renewAt, renewedAt + RETRY_MS);
       tick();
     },
     failed: (message) => finish('error', message),

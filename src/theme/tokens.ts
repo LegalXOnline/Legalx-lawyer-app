@@ -45,6 +45,8 @@ export const LX = {
   successSoft: 'rgba(52,211,153,0.15)',
   onSuccessSoft: '#6EE7B7',
   danger: '#F87171',
+  /** Solid red under white icons: the hang-up button. */
+  dangerFill: '#DC2626',
   dangerSoft: 'rgba(248,113,113,0.12)',
   onDangerSoft: '#FCA5A5',
   warning: '#FBBF24',

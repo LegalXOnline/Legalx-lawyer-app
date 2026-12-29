@@ -17,9 +17,14 @@ function setup(over: { prepare?: string; join?: string } = {}) {
   };
   let events!: EngineEvents;
   let renewals = 0;
+  let stalled = false;
   const session = createCallSession({
     token: async (id) => {
       log.push(id ? 'renew' : 'token');
+      if (stalled) {
+        stalled = false;
+        await new Promise(() => {});
+      }
       const err = server.tokenErr.shift();
       if (err) throw err;
       return {
@@ -51,6 +56,9 @@ function setup(over: { prepare?: string; join?: string } = {}) {
     now: () => now,
   });
   return {
+    stall: () => {
+      stalled = true;
+    },
     session, log, server, events: () => events,
     view: () => session.getSnapshot(),
     async pass(seconds: number) {
@@ -141,10 +149,27 @@ test('the token is renewed with the call id and given to Agora', async () => {
 
 test('Agora warning about its token renews at once, and only once at a time', async () => {
   const t = await connected();
+  await t.pass(20);
   t.events().tokenExpiring();
   t.events().tokenExpiring();
   await settle();
+  // Near the free limit Agora warns about the new token straight away.
+  t.events().tokenExpiring();
+  await settle();
   assert.equal(t.log.filter((l) => l === 'renew').length, 1);
+  await t.pass(10);
+  assert.equal(t.log.filter((l) => l === 'renew').length, 2);
+});
+
+test('a renewal that never gets an answer does not block the next one', async () => {
+  const t = await connected();
+  t.stall();
+  await t.pass(120);
+  await t.pass(29);
+  assert.equal(t.log.filter((l) => l === 'renew').length, 1);
+  await t.pass(1);
+  assert.equal(t.log.filter((l) => l === 'renew').length, 2);
+  assert.ok(t.log.some((l) => l.startsWith('set t')));
 });
 
 test('a lost renewal is tried again; a refused one ends the call', async () => {
