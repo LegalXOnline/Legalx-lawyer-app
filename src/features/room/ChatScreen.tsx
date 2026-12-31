@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { eventOf, orderIdOf } from '@features/notifications/target';
@@ -11,6 +11,7 @@ import type { RoomMessage } from '@services/models';
 import { setOpenChat } from '@services/push.service';
 import { Bubble, PendingBubble } from '@shared/components/chat/Bubble';
 import { Composer } from '@shared/components/chat/Composer';
+import { LoadOlder } from '@shared/components/chat/LoadOlder';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { ErrorState } from '@shared/components/feedback/ErrorState';
 import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
@@ -153,9 +154,7 @@ function Chat({ orderId, onBack }: OrderRouteProps) {
             keyExtractor={(r) => r.key}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
-            onEndReachedThreshold={0.3}
-            onEndReached={() => void chat.loadOlder()}
-            ListFooterComponent={view.loadingOlder ? <ActivityIndicator color={LX.gold} /> : null}
+            ListFooterComponent={view.hasOlder ? <LoadOlder loading={view.loadingOlder} onPress={() => void chat.loadOlder()} /> : null}
             renderItem={({ item }) =>
               'sent' in item ? (
                 <Bubble

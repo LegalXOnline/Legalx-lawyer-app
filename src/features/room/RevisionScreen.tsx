@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useWork } from '@providers/WorkProvider';
-import { getRoom, replyToRevision } from '@services/orderRoom.service';
-import type { Revision } from '@services/models';
+import { chooseRevision, getRoom, replyToRevision } from '@services/orderRoom.service';
+import type { FurtherRevision, Revision, RoomActions } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
 import { Notice } from '@shared/components/feedback/Notice';
@@ -16,17 +16,20 @@ import { Section } from '@shared/components/layout/Section';
 import { Badge } from '@shared/components/primitives/Badge';
 import { Button } from '@shared/components/primitives/Button';
 import { mayHaveLanded } from '@shared/errors';
-import { dateTime } from '@shared/format';
+import { dateTime, formatPaise } from '@shared/format';
 import { selectionTap } from '@shared/haptics';
 import { useAction } from '@shared/hooks/useAction';
 import { usePullToRefresh, useResource } from '@shared/hooks/useResource';
 import { createResource } from '@shared/resource';
 import { toast } from '@shared/toast';
+import { newId } from '@shared/uuid';
 import { LX, Radii, Spacing, Typography } from '@theme';
 
 import { OrderRoute } from './OrderRoute';
 import type { OrderRouteProps } from './OrderRoute';
-import { checkReply, openRevision, revisionLabel } from './roomForms';
+import { PriceForm } from './PriceForm';
+import { checkReply, createRequestIds, furtherText, openRevision, revisionLabel } from './roomForms';
+import type { Quote as Price } from './roomForms';
 
 export function RevisionScreen() {
   return <OrderRoute title="Revisions">{(p) => <Revisions key={p.orderId} {...p} />}</OrderRoute>;
@@ -54,10 +57,11 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
 
   const open = openRevision(data.revisions);
   const earlier = data.revisions.filter((r) => r.id !== open?.id);
+  const reload = () => Promise.all([room.load(), orders.load()]);
   return (
     <Screen
       title="Revisions"
-      subtitle={`${data.revisionsUsed} of ${data.maxRevisions} used by the client`}
+      subtitle={`${data.freeRevisionsLeft} of ${data.maxRevisions} free ones left`}
       onBack={onBack}
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -77,7 +81,10 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
 
       {open ? <RevisionView revision={open} /> : null}
       {data.actions.replyToRevision ? (
-        <Reply orderId={orderId} reload={() => Promise.all([room.load(), orders.load()])} />
+        <Reply orderId={orderId} agreed={open?.agreedAs != null} reload={reload} />
+      ) : null}
+      {data.furtherRevision ? (
+        <Further key={data.furtherRevision.id} orderId={orderId} further={data.furtherRevision} actions={data.actions} reload={reload} />
       ) : null}
       {earlier.length > 0 ? (
         <Section title={open ? 'Earlier requests' : 'Requests'}>
@@ -90,14 +97,77 @@ function Revisions({ orderId, onBack }: OrderRouteProps) {
   );
 }
 
-function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unknown> }) {
+/** Past the free revisions the lawyer does it free, names a price once, or refuses. */
+function Further({ orderId, further, actions, reload }: {
+  orderId: string;
+  further: FurtherRevision;
+  actions: RoomActions;
+  reload: () => Promise<unknown>;
+}) {
+  const [ids] = useState(() => createRequestIds(newId));
+  const choosing = useAction();
+
+  const choose = async (answer: Parameters<typeof chooseRevision>[1], done: string) => {
+    try {
+      await chooseRevision(orderId, answer);
+      toast(done);
+    } catch (err) {
+      if (!mayHaveLanded(err)) throw err;
+      throw new Error('We could not confirm that this was sent. Check what this screen says before trying again.');
+    } finally {
+      await reload();
+    }
+  };
+  const quote = async (price: Price) => {
+    await choose({ choice: 'quote', ...price, clientRequestId: ids.idFor(price) }, 'Price sent to the client');
+    ids.done();
+  };
+  const confirm = (choice: 'free' | 'refuse') =>
+    Alert.alert(
+      choice === 'free' ? 'Do this revision free?' : 'Refuse this revision?',
+      choice === 'free'
+        ? 'You will need to deliver a corrected document, with nothing added to your earning.'
+        : 'The client can then approve the document, or ask LegalX to look at the order.',
+      [
+        { text: 'Go back', style: 'cancel' },
+        {
+          text: choice === 'free' ? 'Do it free' : 'Refuse',
+          style: choice === 'free' ? 'default' : 'destructive',
+          onPress: () => void choosing.run(() => choose({ choice }, choice === 'free' ? 'The revision is yours to do' : 'The client has been told')),
+        },
+      ],
+    );
+
+  return (
+    <Section title="Your choice" hint={furtherText(further).text}>
+      {choosing.error ? <Notice text={choosing.error} /> : null}
+      {actions.reviseFree ? (
+        <Button label="Do it free" variant="secondary" onPress={() => confirm('free')} loading={choosing.busy} full />
+      ) : null}
+      {actions.refuseRevision ? (
+        <Button label="Refuse" variant="danger" onPress={() => confirm('refuse')} disabled={choosing.busy} full />
+      ) : null}
+      {actions.quoteRevision ? (
+        <>
+          <Text style={styles.meta}>
+            Or name a price, up to the order price of {formatPaise(further.maxPaise)}. You can do this once. If the client declines, you can still do it free or refuse.
+          </Text>
+          <PriceForm kind="revision" maxPaise={further.maxPaise} submitLabel="Send price" onSend={quote} />
+        </>
+      ) : null}
+    </Section>
+  );
+}
+
+/** `agreed`: one past the free revisions, taken on. It has to be done, not argued. */
+function Reply({ orderId, agreed, reload }: { orderId: string; agreed: boolean; reload: () => Promise<unknown> }) {
   const [reply, setReply] = useState('');
   const [documentCorrect, setDocumentCorrect] = useState<boolean | null>(null);
   const [errors, setErrors] = useState<{ reply?: string; choice?: string }>({});
   const sending = useAction();
 
   const send = () => {
-    const check = checkReply({ reply, documentCorrect });
+    const check = checkReply({ reply, documentCorrect: agreed ? false : documentCorrect });
     setErrors(check.ok ? {} : check.errors);
     if (!check.ok) return;
     void sending.run(async () => {
@@ -117,20 +187,22 @@ function Reply({ orderId, reload }: { orderId: string; reload: () => Promise<unk
 
   return (
     <Section title="Or answer without a new file">
-      <View style={styles.choices} accessibilityRole="radiogroup">
-        <Choice
-          selected={documentCorrect === true}
-          onPress={() => setDocumentCorrect(true)}
-          title="The document is correct"
-          detail="Nothing will change. The order goes back to delivered for the client to decide."
-        />
-        <Choice
-          selected={documentCorrect === false}
-          onPress={() => setDocumentCorrect(false)}
-          title="I am still working on it"
-          detail="Only a reply. You still need to deliver a corrected document."
-        />
-      </View>
+      {agreed ? null : (
+        <View style={styles.choices} accessibilityRole="radiogroup">
+          <Choice
+            selected={documentCorrect === true}
+            onPress={() => setDocumentCorrect(true)}
+            title="The document is correct"
+            detail="Nothing will change. The order goes back to delivered for the client to decide."
+          />
+          <Choice
+            selected={documentCorrect === false}
+            onPress={() => setDocumentCorrect(false)}
+            title="I am still working on it"
+            detail="Only a reply. You still need to deliver a corrected document."
+          />
+        </View>
+      )}
       {errors.choice ? <Text style={styles.error} accessibilityLiveRegion="polite">{errors.choice}</Text> : null}
       <TextField label="Your answer" value={reply} onChangeText={setReply} multiline maxLength={2000} autoCapitalize="sentences" error={errors.reply} editable={!sending.busy} />
       {sending.error ? <Notice text={sending.error} /> : null}
