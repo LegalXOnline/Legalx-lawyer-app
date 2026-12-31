@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { eventOf, orderIdOf } from '@features/notifications/target';
 import { createChatStore } from '@features/room/chatStore';
 import type { ChatStore } from '@features/room/chatStore';
-import type { Offering, OpenOffer, OrderSummary } from '@services/models';
+import type { AvailableWork, Offering, OrderSummary } from '@services/models';
 import { getNotifications, markNotificationRead } from '@services/notifications.service';
 import type { NotificationFeed } from '@services/notifications.service';
 import { getOfferings } from '@services/offerings.service';
@@ -29,7 +29,7 @@ const PUSH_SETTLE_MS = 3_000;
  */
 interface Work {
   orders: Resource<OrderSummary[]>;
-  offers: Resource<OpenOffer[]>;
+  offers: Resource<AvailableWork>;
   offerings: Resource<Offering[]>;
   feed: Resource<NotificationFeed>;
   chatFor: (orderId: string) => ChatStore;

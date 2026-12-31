@@ -66,7 +66,7 @@ export function RoomCard({ room }: { room: Room }) {
         <LinkRow
           icon="upload"
           title={actions.deliver ? 'Deliver the document' : 'Delivered documents'}
-          detail={actions.deliver ? 'PDF, JPG or PNG, up to 15 MB' : null}
+          detail={actions.deliver ? 'PDF only, up to 10 files of 20 MB' : null}
           onPress={go('deliver')}
         />
       ) : null}

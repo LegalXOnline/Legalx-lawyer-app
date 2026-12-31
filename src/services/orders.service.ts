@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { DeclineResult, OpenOffer, OrderSummary, OrderWithTimeline } from './models';
+import type { AboveBudgetOffer, AvailableWork, DeclineResult, OpenOffer, OrderSummary, OrderWithTimeline } from './models';
 
 /**
  * The lawyer's document orders (/api/orders — only orders assigned to them).
@@ -34,9 +34,19 @@ export function declineOrder(id: string, reason: string): Promise<DeclineResult>
   return api(`/api/orders/${encodeURIComponent(id)}/decline`, { method: 'POST', body: { reason } });
 }
 
-/** Orders another lawyer passed on, open to this one. Soonest to end first. */
-export async function getOpenOffers(): Promise<OpenOffer[]> {
-  return (await api<{ offers: OpenOffer[] }>('/api/orders/open-offers')).offers;
+/** Orders open to this lawyer, soonest to end first in each list. */
+export async function getOpenOffers(): Promise<AvailableWork> {
+  const data = await api<{ offers: OpenOffer[]; aboveBudget?: AboveBudgetOffer[] }>('/api/orders/open-offers');
+  return { offers: data.offers, aboveBudget: data.aboveBudget ?? [] };
+}
+
+/** Asks the client for the difference up to the listed price. Paying it assigns the order. Safe to repeat. */
+export function askForDifference(id: string): Promise<unknown> {
+  return api(`/api/orders/${encodeURIComponent(id)}/offer-request`, { method: 'POST', body: {} });
+}
+
+export function withdrawAsk(id: string): Promise<unknown> {
+  return api(`/api/orders/${encodeURIComponent(id)}/offer-request/withdraw`, { method: 'POST', body: {} });
 }
 
 /** Taken at this lawyer's own listed price. Safe to repeat. */

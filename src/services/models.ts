@@ -24,6 +24,18 @@ export interface OrderSummary {
   payMethod: string;
   acceptDeadline: string | null;
   createdAt: string;
+  /** draft, revision_1, delivered… Null before it is accepted and once cancelled. */
+  workStatus?: string | null;
+  /** A revision waits for this lawyer: to deliver, or to decide on. */
+  revisionPending?: boolean;
+}
+
+/** After commission and before TDS, worked out by the server. */
+export interface OrderEarning {
+  lines: { kind: 'document' | 'addon' | 'revision' | 'refund'; title: string; grossPaise: number; netPaise: number }[];
+  grossPaise: number;
+  netPaise: number;
+  state: 'after_acceptance' | 'on_hold' | 'payable' | 'paid';
 }
 
 export interface OrderDetail extends OrderSummary {
@@ -37,6 +49,9 @@ export interface OrderDetail extends OrderSummary {
   cancelledAt: string | null;
   /** The other party's full name; the lawyer's screens show the first name only. */
   counterpartyName: string | null;
+  /** When the client's silence becomes acceptance. */
+  autoAcceptAt?: string | null;
+  earning?: OrderEarning | null;
 }
 
 export interface OrderTimelineEntry {
@@ -83,6 +98,19 @@ export interface OpenOffer {
   expiresAt: string;
 }
 
+/** Open to this lawyer only if the client first pays the difference. */
+export interface AboveBudgetOffer extends OpenOffer {
+  yourPricePaise: number;
+  extraPaise: number;
+  /** Set once this lawyer has asked and is waiting for the client. */
+  requestId: string | null;
+}
+
+export interface AvailableWork {
+  offers: OpenOffer[];
+  aboveBudget: AboveBudgetOffer[];
+}
+
 export interface DeclineResult {
   ok: boolean;
   /** Offered to other lawyers, or cancelled and refunded. */
@@ -92,6 +120,7 @@ export interface DeclineResult {
 
 export interface Deliverable {
   id: string;
+  version: number;
   fileName: string;
   mimeType: string;
   sizeBytes: number;

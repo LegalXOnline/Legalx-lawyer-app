@@ -26,6 +26,13 @@ test('a revision stays until the order moves on, even once its notification is r
   assert.deepEqual(kinds([order(1, 'delivered')], feed), []);
 });
 
+test("the server's word on a pending revision wins over the notifications", () => {
+  const marked = (status: string, revisionPending: boolean) => ({ ...order(1, status), revisionPending });
+  // Past the free ones, the order is still delivered while the lawyer decides.
+  assert.deepEqual(kinds([marked('delivered', true)]), [['1', 'revision']]);
+  assert.deepEqual(kinds([marked('in_progress', false)], [note(1, 'revision_requested')]), []);
+});
+
 test('a free revision ordered by an admin counts, other decisions do not', () => {
   assert.deepEqual(kinds([order(1, 'in_progress')], [note(1, 'review_decided', true, { decision: 'free_revision' })]), [['1', 'revision']]);
   assert.deepEqual(kinds([order(1, 'in_progress')], [note(1, 'review_decided', true, { decision: 'approve' })]), []);

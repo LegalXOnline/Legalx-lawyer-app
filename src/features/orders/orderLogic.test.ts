@@ -5,9 +5,11 @@ import type { OrderSummary } from '../../services/models.ts';
 import {
   acceptCountdown,
   countByTab,
+  documentsTab,
   firstName,
   isUuid,
   lawyerActions,
+  orderBadge,
   ordersInTab,
   replaceOrder,
   serviceTitle,
@@ -100,4 +102,22 @@ test('only a real id is sent to the server', () => {
   assert.equal(isUuid('3f2b8c1a-9d4e-4f6a-8b7c-1a2b3c4d5e6f'), true);
   assert.equal(isUuid('abc'), false);
   assert.equal(isUuid(undefined), false);
+});
+
+test('the badge says where the work stands, else the order status', () => {
+  const badge = (status: OrderSummary['status'], workStatus?: string | null) => orderBadge({ status, workStatus }).label;
+  assert.equal(badge('in_progress', 'revision_3_paid'), 'Revision 3 (paid)');
+  assert.equal(badge('completed', 'approved'), 'Approved');
+  assert.equal(badge('new', null), 'Needs your response');
+  // An older server, or a stage this app does not know.
+  assert.equal(badge('in_progress'), 'In progress');
+  assert.equal(badge('in_progress', 'constructor'), 'In progress');
+});
+
+test('a link opens a known tab only', () => {
+  assert.equal(documentsTab('available'), 'available');
+  assert.equal(documentsTab('revisions'), 'revisions');
+  assert.equal(documentsTab('delivered'), 'delivered');
+  assert.equal(documentsTab('else'), 'new');
+  assert.equal(documentsTab(undefined), 'new');
 });

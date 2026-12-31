@@ -1,12 +1,10 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useWork } from '@providers/WorkProvider';
-import { deliver, getDeliverables, getRoom } from '@services/orderRoom.service';
-import { getOrder } from '@services/orders.service';
+import { deliverFiles, getDeliverables, getRoom, uploadDeliverable } from '@services/orderRoom.service';
 import type { Deliverable } from '@services/models';
-import type { UploadFile } from '@services/upload';
 import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailure';
 import { Notice } from '@shared/components/feedback/Notice';
 import { ListSkeleton } from '@shared/components/feedback/Skeleton';
@@ -16,6 +14,7 @@ import { Button } from '@shared/components/primitives/Button';
 import { Icon } from '@shared/components/primitives/Icon';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { ProgressBar } from '@shared/components/primitives/ProgressBar';
+import { TextLink } from '@shared/components/primitives/TextLink';
 import { dateTime } from '@shared/format';
 import { successTap } from '@shared/haptics';
 import { useAction } from '@shared/hooks/useAction';
@@ -27,8 +26,9 @@ import { LX, Spacing, Typography } from '@theme';
 
 import { OrderRoute } from './OrderRoute';
 import type { OrderRouteProps } from './OrderRoute';
-import { deliverOnce, fileSize } from './files';
-import { pickFile } from './pickFile';
+import { MAX_DELIVERY_FILES, deliverAll, fileSize, groupVersions } from './files';
+import type { DeliveryFile } from './files';
+import { pickPdfs } from './pickFile';
 
 export function DeliverScreen() {
   return <OrderRoute title="Deliver">{(p) => <Deliver key={p.orderId} {...p} />}</OrderRoute>;
@@ -45,11 +45,12 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
   const { orders } = useWork();
   const state = useMemo(() => createResource(() => load(orderId)), [orderId]);
   const { data, error } = useResource(state);
-  const [picked, setPicked] = useState<{ file: UploadFile; size: number | null } | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [unsure, setUnsure] = useState(false);
+  const [files, setFiles] = useState<DeliveryFile[]>([]);
+  const [progress, setProgress] = useState({ index: 0, fraction: 0 });
   const [failed, setFailed] = useState(false);
-  const [done, setDone] = useState(false);
+  const [delivered, setDelivered] = useState<number | null>(null);
+  // Uploaded already, so trying again sends only what is missing.
+  const uploaded = useRef(new Map<DeliveryFile, string>());
   const picking = useAction();
   const sending = useAction();
   const opening = useAction();
@@ -65,34 +66,44 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
 
   const choose = () =>
     void picking.run(async () => {
-      const next = await pickFile();
-      if (!next) return;
-      setPicked(next);
+      setFiles(await pickPdfs(files));
       setFailed(false);
-      setDone(false);
+      setDelivered(null);
       sending.setError(null);
     });
 
-  const send = () => {
-    if (!picked) return;
-    void sending.run(async () => {
-      setProgress(0);
-      const result = await deliverOnce({
-        send: () => deliver(orderId, picked.file, setProgress),
-        readStatus: async () => (await getOrder(orderId)).order.status,
-        unsure,
-      });
-      setUnsure(!result.ok && result.unsure);
-      setFailed(!result.ok);
-      if (result.ok) {
-        setDone(true);
-        successTap();
-        setPicked(null);
-      }
-      await Promise.all([state.load(), orders.load()]);
-      if (!result.ok) throw new Error(result.error);
-    });
+  const remove = (f: DeliveryFile) => {
+    setFiles(files.filter((x) => x !== f));
+    setFailed(false);
+    sending.setError(null);
   };
+
+  const send = () =>
+    void sending.run(async () => {
+      setFailed(false);
+      setProgress({ index: 0, fraction: 0 });
+      try {
+        const { version } = await deliverAll(files, uploaded.current, {
+          upload: (f, index) => {
+            setProgress({ index, fraction: 0 });
+            return uploadDeliverable(orderId, f.file, (fraction) => setProgress({ index, fraction }));
+          },
+          deliver: (ids) => {
+            setProgress({ index: files.length, fraction: 1 });
+            return deliverFiles(orderId, ids);
+          },
+        });
+        uploaded.current.clear();
+        setFiles([]);
+        setDelivered(version);
+        successTap();
+      } catch (err) {
+        setFailed(true);
+        throw err;
+      } finally {
+        await Promise.all([state.load(), orders.load()]);
+      }
+    });
 
   // Links are short-lived: fetch the list again for a fresh one.
   const open = (d: Deliverable) =>
@@ -116,9 +127,22 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
     <>
       {picking.error ? <Notice text={picking.error} /> : null}
       {sending.error ? <Notice text={sending.error} /> : null}
-      {picked ? <Button label={failed ? 'Try again' : 'Deliver to client'} onPress={send} loading={uploading} full /> : null}
-      {uploading ? null : (
-        <Button label={picked ? 'Choose another file' : 'Choose file'} variant={picked ? 'secondary' : 'primary'} onPress={choose} loading={picking.busy} full />
+      {files.length > 0 ? (
+        <Button
+          label={failed ? 'Try again' : files.length === 1 ? 'Deliver to client' : `Deliver ${files.length} files to client`}
+          onPress={send}
+          loading={uploading}
+          full
+        />
+      ) : null}
+      {uploading || files.length >= MAX_DELIVERY_FILES ? null : (
+        <Button
+          label={files.length > 0 ? 'Add another PDF' : 'Choose PDFs'}
+          variant={files.length > 0 ? 'secondary' : 'primary'}
+          onPress={choose}
+          loading={picking.busy}
+          full
+        />
       )}
     </>
   ) : null;
@@ -131,29 +155,33 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
       footer={footer}
     >
       {error ? <StaleNotice error={error} /> : null}
-      {done ? <Notice text="Delivered. The client has been asked to review it." tone="success" /> : null}
+      {delivered === null ? null : <Notice text={`Version ${delivered} delivered. The client has been asked to review it.`} tone="success" />}
 
       {canDeliver ? (
-        <Section title="The finished document" hint="One PDF, JPG or PNG, up to 15 MB. The client is told as soon as it arrives.">
-          {picked ? (
-            <View style={styles.file}>
+        <Section
+          title="The finished document"
+          hint={`PDF only, up to ${MAX_DELIVERY_FILES} files of 20 MB each. They go together as one version, and the client is told.`}
+        >
+          {files.map((f, i) => (
+            <View key={`${i}-${f.file.uri}`} style={styles.file}>
               <Icon name="document" size={22} color={LX.goldText} />
               <View style={styles.fileText}>
-                <Text style={styles.fileName}>{picked.file.name}</Text>
-                {picked.size === null ? null : <Text style={styles.body}>{fileSize(picked.size)}</Text>}
+                <Text style={styles.fileName}>{f.file.name}</Text>
+                {f.size === null ? null : <Text style={styles.body}>{fileSize(f.size)}</Text>}
               </View>
+              {uploading ? null : <TextLink label="Remove" onPress={() => remove(f)} />}
             </View>
-          ) : null}
+          ))}
           {uploading ? (
             <View style={styles.progress}>
-              <ProgressBar value={progress} />
+              <ProgressBar value={Math.min(1, (progress.index + progress.fraction) / Math.max(1, files.length))} />
               <Text style={styles.body}>
-                {progress < 1 ? `Uploading ${Math.round(progress * 100)}%. Keep the app open.` : 'Finishing…'}
+                {progress.index < files.length ? `Uploading ${progress.index + 1} of ${files.length}. Keep the app open.` : 'Delivering…'}
               </Text>
             </View>
           ) : null}
         </Section>
-      ) : done ? null : (
+      ) : delivered !== null ? null : (
         <Notice
           tone="info"
           text={
@@ -171,11 +199,14 @@ function Deliver({ orderId, onBack }: OrderRouteProps) {
         {deliverables.length === 0 ? (
           <Text style={styles.body}>Nothing yet.</Text>
         ) : (
-          <View>
-            {deliverables.map((d) => (
-              <LinkRow key={d.id} icon="document" title={d.fileName} detail={`${fileSize(d.sizeBytes)} • ${dateTime(d.createdAt)}`} onPress={() => open(d)} />
-            ))}
-          </View>
+          groupVersions(deliverables).map((v) => (
+            <View key={v.version}>
+              <Text style={styles.body}>Version {v.version}</Text>
+              {v.files.map((d) => (
+                <LinkRow key={d.id} icon="document" title={d.fileName} detail={`${fileSize(d.sizeBytes)} • ${dateTime(d.createdAt)}`} onPress={() => open(d)} />
+              ))}
+            </View>
+          ))
         )}
       </Section>
     </Screen>

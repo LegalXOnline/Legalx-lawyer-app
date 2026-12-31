@@ -33,6 +33,31 @@ export const tabFor = (status: string): OrderTab => statusInfo(status).tab;
 export const statusLabel = (status: string): string => statusInfo(status).label;
 export const statusTone = (status: string): StatusTone => statusInfo(status).tone;
 
+const WORK: Record<string, { label: string; tone: StatusTone }> = {
+  draft: { label: 'Draft', tone: 'warning' },
+  revision_1: { label: 'Revision 1', tone: 'warning' },
+  revision_2: { label: 'Revision 2', tone: 'warning' },
+  revision_3: { label: 'Revision 3 (free)', tone: 'warning' },
+  revision_3_paid: { label: 'Revision 3 (paid)', tone: 'warning' },
+  delivered: { label: 'Delivered', tone: 'success' },
+  approved: { label: 'Approved', tone: 'success' },
+  disputed: { label: 'Disputed', tone: 'danger' },
+};
+
+/** Where the work stands, or the order's own status where there is no work to speak of. */
+export function orderBadge(order: Pick<OrderSummary, 'status' | 'workStatus'>): { label: string; tone: StatusTone } {
+  const work = order.workStatus && Object.hasOwn(WORK, order.workStatus) ? WORK[order.workStatus] : null;
+  return work ?? { label: statusLabel(order.status), tone: statusTone(order.status) };
+}
+
+/** The Documents tab shows open work and pending revisions beside the lawyer's own orders. */
+export type DocumentsTab = OrderTab | 'available' | 'revisions';
+
+export function documentsTab(param: unknown): DocumentsTab {
+  if (param === 'available' || param === 'revisions') return param;
+  return ORDER_TABS.find((t) => t.key === param)?.key ?? 'new';
+}
+
 export function ordersInTab(orders: readonly OrderSummary[], tab: OrderTab): OrderSummary[] {
   return orders.filter((o) => tabFor(o.status) === tab);
 }

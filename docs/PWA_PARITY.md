@@ -88,7 +88,7 @@ inside one order follows `legalX-backend/docs/API_ORDER_ROOM.md`.
 | Voice call | `POST …/call/token`, `GET …/call`, `POST …/call/:callId/end` | **Built, needs a real phone.** Start, answer, decline, countdown to the free limit, token renewal a minute early (also from Agora's own events in the background). |
 | Paid extra work | `GET/POST …/addons`, `…/withdraw` | **Done.** Two boxes (P4): name, price, days, details. Caps come from the room, the minimum from the server's refusal. |
 | Filing details | `GET/PUT …/filing-details` | **Done.** Free-form name and value rows: the contract fixes no field list. Read only when opened. |
-| Deliver the document | `POST …/deliver` | **Done.** PDF/JPG/PNG up to 15 MB, progress, retry. After a lost answer the order's status is checked first, so a file is never delivered twice. |
+| Deliver the document | `POST …/deliverables/files`, then `POST …/deliverables` | **Done.** 1–10 PDFs of up to 20 MB as one version, progress, retry. A repeat of the same files is the same version, so nothing is delivered twice. |
 | Delivered files | `GET …/deliverables` | **Done.** On the deliver screen. |
 | Revision reply | `POST …/revision-reply` | **Done.** "The document is correct" or "still working on it", chosen deliberately; an admin-ordered revision only offers delivery. |
 | Further revision, past the free ones | `POST …/revision-choice` | **Done** (P4). Free, a price once, or refuse, as `actions` allows. |

@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useWork } from '@providers/WorkProvider';
-import type { DeclineResult, OrderDetail, OrderSummary, OrderTimelineEntry } from '@services/models';
+import type { DeclineResult, OrderDetail, OrderEarning, OrderSummary, OrderTimelineEntry } from '@services/models';
 import { getRoom } from '@services/orderRoom.service';
 import { acceptOrder, declineOrder, getOrder, startOrder } from '@services/orders.service';
 import { ErrorState } from '@shared/components/feedback/ErrorState';
@@ -30,10 +30,10 @@ import {
   firstName,
   isUuid,
   lawyerActions,
+  orderBadge,
   replaceOrder,
   serviceTitle,
   statusLabel,
-  statusTone,
 } from './orderLogic';
 import type { LawyerAction } from './orderLogic';
 
@@ -255,6 +255,7 @@ function Order({ id, onBack }: { id: string; onBack: () => void }) {
       ) : null}
 
       <Facts order={order} />
+      {order.earning ? <Earning earning={order.earning} /> : null}
 
       <Section title={"Client's notes"}>
         <Text style={order.customerNotes ? styles.notes : styles.body}>
@@ -289,6 +290,27 @@ function Timeline({ entries }: { entries: OrderTimelineEntry[] }) {
   );
 }
 
+const EARNING_STATE: Record<OrderEarning['state'], string> = {
+  after_acceptance: 'Added to your payout once the client accepts the document.',
+  on_hold: 'On hold while LegalX reviews this order.',
+  payable: 'In your next payout.',
+  paid: 'Already in a payout.',
+};
+
+function Earning({ earning }: { earning: OrderEarning }) {
+  return (
+    <Section title="You earn, before TDS">
+      <View>
+        {earning.lines.map((l, i) => (
+          <Row key={i} label={l.title} value={formatPaise(l.netPaise)} />
+        ))}
+        {earning.lines.length > 1 ? <Row label="Total" value={formatPaise(earning.netPaise)} /> : null}
+      </View>
+      <Text style={styles.body}>{EARNING_STATE[earning.state]}</Text>
+    </Section>
+  );
+}
+
 function Facts({ order }: { order: OrderDetail }) {
   const rows: [string, string][] = [
     ['Client', firstName(order.counterpartyName)],
@@ -297,12 +319,13 @@ function Facts({ order }: { order: OrderDetail }) {
   ];
   if (order.status === 'new' && order.acceptDeadline) rows.push(['Accept by', dateTime(order.acceptDeadline)]);
   if (order.deliveredAt) rows.push(['Delivered', dateTime(order.deliveredAt)]);
+  if (order.autoAcceptAt) rows.push(['Accepted by itself on', dateTime(order.autoAcceptAt)]);
   if (order.completedAt) rows.push(['Completed', dateTime(order.completedAt)]);
   if (order.cancelledAt) rows.push(['Cancelled', dateTime(order.cancelledAt)]);
 
   return (
     <View style={styles.facts}>
-      <Badge label={statusLabel(order.status)} tone={statusTone(order.status)} />
+      <Badge {...orderBadge(order)} />
       <View>
         {rows.map(([label, value]) => (
           <Row key={label} label={label} value={value} />

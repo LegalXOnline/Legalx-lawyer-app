@@ -39,10 +39,12 @@ export interface LawyerStats {
   consultationsThisMonth: number;
   totalHandled: number;
   minutesThisMonth: number;
-  /** Before the platform fee and TDS. */
+  /** After commission and TDS, consultations and accepted documents together. */
   earnedThisMonth: number;
-  /** After both. */
+  /** The consultations' part of it. */
   netThisMonth: number;
+  documentsThisMonth?: number;
+  documentNetThisMonth?: number;
   avgRating: number | null;
   reviewCount: number;
 }

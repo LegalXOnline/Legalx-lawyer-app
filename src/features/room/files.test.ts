@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { MAX_FILE_BYTES, checkFile, deliverOnce } from './files.ts';
+import { MAX_DELIVERY_BYTES, MAX_FILE_BYTES, addPdfs, checkFile, deliverAll, groupVersions } from './files.ts';
 
-const failure = (status: number, code?: string) => Object.assign(new Error(code ?? 'failed'), { status, code });
 const pick = (name: string, mimeType?: string, size = 1000) => checkFile({ uri: 'file:///x', name, mimeType, size });
 const typeOf = (r: ReturnType<typeof checkFile>) => (r.ok ? r.file.type : null);
 
@@ -27,62 +26,62 @@ test('15 MB is allowed, one byte more or an empty file is not', () => {
   assert.equal(checkFile({ uri: 'x', name: 'a.pdf' }).ok, true);
 });
 
-function delivery(sendErr: unknown, status: string | Error) {
-  const calls = { send: 0, read: 0 };
-  return {
-    calls,
-    deps: {
-      send: async () => {
-        calls.send += 1;
-        if (sendErr) throw sendErr;
-      },
-      readStatus: async () => {
-        calls.read += 1;
-        if (status instanceof Error) throw status;
-        return status;
-      },
+const file = (name: string, size = 1000, mimeType = 'application/pdf') => ({ uri: `file:///${name}`, name, size, mimeType });
+const chosen = (...names: string[]) => {
+  const r = addPdfs([], names.map((n) => file(n)));
+  assert.ok(r.ok);
+  return r.files;
+};
+
+test('a delivery takes PDFs up to 20 MB, and nothing else', () => {
+  assert.equal(addPdfs([], [file('a.pdf', MAX_DELIVERY_BYTES)]).ok, true);
+  const big = addPdfs([], [file('a.pdf', MAX_DELIVERY_BYTES + 1)]);
+  assert.match(big.ok ? '' : big.error, /^a\.pdf: .*largest allowed is 20 MB/);
+  assert.equal(addPdfs([], [file('a.pdf', 0)]).ok, false);
+  const photo = addPdfs(chosen('a.pdf'), [file('b.pdf'), file('c.jpg', 1000, 'image/jpeg')]);
+  assert.match(photo.ok ? '' : photo.error, /^c\.jpg: only PDF/);
+  assert.equal(addPdfs([], [file('a.docx', 1000, 'application/msword')]).ok, false);
+});
+
+test('ten files go in one version, not eleven', () => {
+  const ten = chosen(...Array.from({ length: 10 }, (_, i) => `${i}.pdf`));
+  assert.equal(ten.length, 10);
+  assert.equal(addPdfs(ten, [file('x.pdf')]).ok, false);
+});
+
+test('a retry sends only what is missing, and the same files in the same order', async () => {
+  const files = chosen('a.pdf', 'b.pdf');
+  const uploaded = new Map();
+  const sent: string[] = [];
+  let broken = true;
+  const send = {
+    upload: async (f: (typeof files)[number]) => {
+      if (f.file.name === 'b.pdf' && broken) throw new Error('offline');
+      sent.push(f.file.name);
+      return `id-${f.file.name}`;
     },
+    deliver: async (ids: string[]) => ids,
   };
-}
-
-test('a clean delivery asks nothing more', async () => {
-  const d = delivery(null, 'in_progress');
-  assert.deepEqual(await deliverOnce({ ...d.deps, unsure: false }), { ok: true });
-  assert.deepEqual(d.calls, { send: 1, read: 0 });
+  await assert.rejects(deliverAll(files, uploaded, send), /offline/);
+  broken = false;
+  assert.deepEqual(await deliverAll(files, uploaded, send), ['id-a.pdf', 'id-b.pdf']);
+  assert.deepEqual(await deliverAll(files, uploaded, send), ['id-a.pdf', 'id-b.pdf']);
+  assert.deepEqual(sent, ['a.pdf', 'b.pdf']);
 });
 
-test('a lost answer counts as delivered when the order says so', async () => {
-  for (const err of [failure(0), failure(502), failure(409)]) {
-    const d = delivery(err, 'delivered');
-    assert.deepEqual(await deliverOnce({ ...d.deps, unsure: false }), { ok: true });
-  }
+test('nothing is delivered while a file is missing', async () => {
+  let delivered = 0;
+  const upload = async () => Promise.reject(new Error('refused'));
+  await assert.rejects(deliverAll(chosen('a.pdf'), new Map(), { upload, deliver: async () => (delivered += 1) }), /refused/);
+  assert.equal(delivered, 0);
 });
 
-test('a retry after a lost answer checks before sending a second copy', async () => {
-  const arrived = delivery(null, 'delivered');
-  assert.deepEqual(await deliverOnce({ ...arrived.deps, unsure: true }), { ok: true });
-  assert.equal(arrived.calls.send, 0);
-
-  const offline = delivery(null, failure(0));
-  const result = await deliverOnce({ ...offline.deps, unsure: true });
-  assert.equal(result.ok, false);
-  assert.equal(offline.calls.send, 0);
-
-  const missing = delivery(null, 'in_progress');
-  assert.deepEqual(await deliverOnce({ ...missing.deps, unsure: true }), { ok: true });
-  assert.equal(missing.calls.send, 1);
-});
-
-test('a refusal is final and shown as sent', async () => {
-  const d = delivery(failure(413, 'FILE_TOO_LARGE'), 'in_progress');
-  assert.deepEqual(await deliverOnce({ ...d.deps, unsure: false }), { ok: false, error: 'FILE_TOO_LARGE', unsure: false });
-  assert.equal(d.calls.read, 0);
-});
-
-test('still unknown after asking stays unsure', async () => {
-  const d = delivery(failure(0), failure(0));
-  const result = await deliverOnce({ ...d.deps, unsure: false });
-  assert.equal(!result.ok && result.unsure, true);
+test('versions are listed newest first', () => {
+  const v = (id: string, version: number) => ({ id, version });
+  assert.deepEqual(
+    groupVersions([v('a', 1), v('c', 2), v('d', 2)]).map((g) => [g.version, g.files.map((f) => f.id)]),
+    [[2, ['c', 'd']], [1, ['a']]],
+  );
 });
 
 test('a smaller limit is enforced and named', () => {

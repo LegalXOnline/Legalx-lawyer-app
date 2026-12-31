@@ -24,9 +24,9 @@ const ROUTE: Record<AlertKind, string> = { respond: '', revision: '/revision', m
 const deadline = (o: OrderSummary) => (o.acceptDeadline ? Date.parse(o.acceptDeadline) : Infinity);
 
 /**
- * The order list has only a status, so the notification feed says which orders
- * have a revision or an unread message. A revision stays until the status moves
- * on, read or not; a message until its row is read.
+ * The server marks an order with a revision waiting; for one that does not, the
+ * notification feed says so until the status moves on. Unread messages come from
+ * the feed, until their row is read.
  */
 export function orderAlerts(orders: readonly OrderSummary[], feed: readonly AppNotification[]): OrderAlert[] {
   const revised = new Set<string>();
@@ -42,7 +42,7 @@ export function orderAlerts(orders: readonly OrderSummary[], feed: readonly AppN
 
   const kindFor = (o: OrderSummary): AlertKind | null => {
     if (o.status === 'new') return 'respond';
-    if (o.status === 'in_progress' && revised.has(o.id)) return 'revision';
+    if (o.revisionPending ?? (o.status === 'in_progress' && revised.has(o.id))) return 'revision';
     if (messaged.has(o.id) && !['completed', 'cancelled', 'refunded'].includes(o.status)) return 'message';
     return o.status === 'accepted' ? 'start' : null;
   };

@@ -120,12 +120,19 @@ export async function getDeliverables(orderId: string): Promise<Deliverable[]> {
   return (await api<{ deliverables: Deliverable[] }>(at(orderId, '/deliverables'))).deliverables;
 }
 
-export function deliver(
+/** One PDF of a delivery. The client sees nothing until `deliverFiles`. */
+export async function uploadDeliverable(
   orderId: string,
   file: UploadFile,
   onProgress?: (fraction: number) => void,
-): Promise<{ order: OrderSummary }> {
-  return uploadMultipart(at(orderId, '/deliver'), file, 'Could not deliver that file.', onProgress);
+): Promise<string> {
+  const path = at(orderId, '/deliverables/files');
+  return (await uploadMultipart<{ fileId: string }>(path, file, 'Could not upload that file.', onProgress)).fileId;
+}
+
+/** Delivers the uploaded files together as the next version. The same files again are the same version. */
+export function deliverFiles(orderId: string, fileIds: string[]): Promise<{ order: OrderSummary; version: number }> {
+  return api(at(orderId, '/deliverables'), { method: 'POST', body: { fileIds } });
 }
 
 export function replyToRevision(

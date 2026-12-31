@@ -82,10 +82,14 @@ function Dashboard({ title }: { title: string }) {
   const { join } = useIncoming();
   const { orders, offers, offerings, feed } = useWork();
   const orderSnapshot = useResource(orders);
-  const openOffers = useResource(offers).data?.length ?? 0;
+  const work = useResource(offers).data;
+  const openOffers = (work?.offers.length ?? 0) + (work?.aboveBudget.length ?? 0);
   const catalogue = useResource(offerings).data;
   const notifications = useResource(feed).data;
   const alerts = orderSnapshot.data ? orderAlerts(orderSnapshot.data, notifications?.notifications ?? []) : null;
+  // Revisions have a card of their own above the list.
+  const revisions = alerts?.filter((a) => a.kind === 'revision') ?? [];
+  const others = alerts?.filter((a) => a.kind !== 'revision') ?? [];
   const now = useNow();
   const pushOff = usePushOff();
 
@@ -132,6 +136,21 @@ function Dashboard({ title }: { title: string }) {
 
       <OnlineSwitch />
 
+      {revisions.length > 0 ? (
+        <Pressable
+          onPress={() => router.push((revisions.length === 1 ? revisions[0].route : '/(tabs)/documents?tab=revisions') as Href)}
+          style={({ pressed }) => [styles.running, pressed && styles.pressed]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.runningTitle}>
+            {revisions.length === 1 ? '1 revision is waiting for you' : `${revisions.length} revisions are waiting for you`}
+          </Text>
+          <Text style={styles.runningBody}>
+            {revisions.length === 1 ? serviceTitle(revisions[0].order.serviceSlug, catalogue) : 'Tap to see the orders'}
+          </Text>
+        </Pressable>
+      ) : null}
+
       {pushOff ? (
         <LinkRow
           icon="bell"
@@ -141,43 +160,44 @@ function Dashboard({ title }: { title: string }) {
         />
       ) : null}
 
-      <Section title={alerts?.length ? 'Needs your action' : 'Document orders'}>
+      <Section title={others.length ? 'Needs your action' : 'Document orders'}>
         {alerts === null ? (
           orderSnapshot.error ? (
             <Text style={styles.line}>Could not load your orders. Pull down to try again.</Text>
           ) : (
             <ListSkeleton rows={2} />
           )
-        ) : alerts.length === 0 ? (
-          <Text style={styles.line}>Nothing is waiting for you.</Text>
+        ) : others.length === 0 ? (
+          <Text style={styles.line}>{revisions.length > 0 ? 'Nothing else is waiting for you.' : 'Nothing is waiting for you.'}</Text>
         ) : (
           <View>
-            {alerts.slice(0, MAX_ALERTS).map(({ order, kind, route }) => {
+            {others.slice(0, MAX_ALERTS).map(({ order, kind, route }) => {
               const left = kind === 'respond' ? acceptCountdown(order.acceptDeadline, now).label : '';
               return (
                 <LinkRow
                   key={order.id}
-                  icon={kind === 'message' ? 'chat' : kind === 'revision' ? 'edit' : 'document'}
+                  icon={kind === 'message' ? 'chat' : 'document'}
                   title={serviceTitle(order.serviceSlug, catalogue)}
                   detail={left ? `${ALERT_TEXT[kind]} • ${left}` : ALERT_TEXT[kind]}
                   onPress={() => router.push(route as Href)}
                 />
               );
             })}
-            {alerts.length > MAX_ALERTS ? (
-              <LinkRow icon="document" title={`${alerts.length - MAX_ALERTS} more in Documents`} onPress={() => router.push('/(tabs)/documents')} />
+            {others.length > MAX_ALERTS ? (
+              <LinkRow icon="document" title={`${others.length - MAX_ALERTS} more in Documents`} onPress={() => router.push('/(tabs)/documents')} />
             ) : null}
           </View>
         )}
         {openOffers > 0 ? (
-          <LinkRow icon="inbox" title="Open orders" detail="Looking for another lawyer" count={openOffers} onPress={() => router.push('/offers')} />
+          <LinkRow icon="inbox" title="Available work" detail="Orders looking for another lawyer" count={openOffers} onPress={() => router.push('/offers')} />
         ) : null}
       </Section>
 
       <Section title="This month">
         {month.data ? (
           <View style={styles.figures}>
-            <Figure label="From consultations, after platform fee and TDS" value={rupees(month.data.netThisMonth)} wide />
+            <Figure label="Earned, after commission and TDS" value={rupees(month.data.earnedThisMonth)} wide />
+            {month.data.documentsThisMonth === undefined ? null : <Figure label="Documents" value={String(month.data.documentsThisMonth)} />}
             <Figure label="Consultations" value={String(month.data.consultationsThisMonth)} />
             <Figure label="Minutes" value={String(month.data.minutesThisMonth)} />
             <Figure

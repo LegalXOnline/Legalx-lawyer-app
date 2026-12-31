@@ -1,7 +1,8 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { AvailableWork } from '@features/offers/AvailableWork';
 import { useWork } from '@providers/WorkProvider';
 import type { Offering, OrderSummary } from '@services/models';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
@@ -9,7 +10,6 @@ import { LoadFailure, StaleNotice } from '@shared/components/feedback/LoadFailur
 import { ListSkeleton } from '@shared/components/feedback/Skeleton';
 import { Screen } from '@shared/components/layout/Screen';
 import { Badge } from '@shared/components/primitives/Badge';
-import { LinkRow } from '@shared/components/primitives/LinkRow';
 import { SegmentedTabs } from '@shared/components/primitives/SegmentedTabs';
 import { TextLink } from '@shared/components/primitives/TextLink';
 import { formatPaise, shortDate } from '@shared/format';
@@ -21,25 +21,28 @@ import {
   ORDER_TABS,
   acceptCountdown,
   countByTab,
+  documentsTab,
+  orderBadge,
   ordersInTab,
   serviceTitle,
-  statusLabel,
-  statusTone,
 } from './orderLogic';
-import type { OrderTab } from './orderLogic';
+import { orderAlerts } from './alerts';
+import type { DocumentsTab } from './orderLogic';
 
 /** The server sends everything at once (max 100); rows are revealed in pages. */
 const PAGE_SIZE = 15;
 
 export function OrdersScreen() {
   const router = useRouter();
-  const { orders, offerings, offers } = useWork();
-  const openOffers = useResource(offers).data?.length ?? 0;
+  const { orders, offerings, offers, feed } = useWork();
+  const work = useResource(offers).data;
+  const notifications = useResource(feed).data?.notifications ?? [];
   const snapshot = useResource(orders);
   const catalogue = useResource(offerings).data;
   const now = useNow();
 
-  const [tab, setTab] = useState<OrderTab>('new');
+  // Kept in the route, so an alert can open the tab it is about.
+  const tab = documentsTab(useLocalSearchParams<{ tab?: string }>().tab);
   const [limit, setLimit] = useState(PAGE_SIZE);
 
   // Titles come from the offering list; fetch it again if it never arrived.
@@ -57,23 +60,29 @@ export function OrdersScreen() {
 
   const all = snapshot.data ?? [];
   const counts = countByTab(all);
-  const inTab = ordersInTab(all, tab);
+  const revisions = orderAlerts(all, notifications).filter((a) => a.kind === 'revision').map((a) => a.order);
+  const inTab = tab === 'revisions' ? revisions : tab === 'available' ? [] : ordersInTab(all, tab);
   const phase = phaseOf(snapshot);
 
-  const tabs = ORDER_TABS.map((t) => ({
-    key: t.key,
-    label: counts[t.key] > 0 ? `${t.label} (${counts[t.key]})` : t.label,
-  }));
+  const count = (label: string, n: number) => (n > 0 ? `${label} (${n})` : label);
+  const openWork = (work?.offers.length ?? 0) + (work?.aboveBudget.length ?? 0);
+  const [first, ...rest] = ORDER_TABS;
+  const tabs = [
+    { key: first.key, label: count(first.label, counts[first.key]) },
+    { key: 'available' as const, label: count('Available work', openWork) },
+    { key: 'revisions' as const, label: count('Revisions', revisions.length) },
+    ...rest.map((t) => ({ key: t.key, label: count(t.label, counts[t.key]) })),
+  ];
 
-  const changeTab = (next: OrderTab) => {
-    setTab(next);
+  const changeTab = (next: DocumentsTab) => {
+    router.setParams({ tab: next });
     setLimit(PAGE_SIZE);
   };
 
   let empty = <ListSkeleton />;
   if (phase === 'ready') {
     empty = (
-      <EmptyState icon="document" title="Nothing here" message={ORDER_TABS.find((t) => t.key === tab)?.empty} />
+      <EmptyState icon="document" title="Nothing here" message={tab === 'revisions' ? 'No client is waiting for a revision.' : ORDER_TABS.find((t) => t.key === tab)?.empty} />
     );
   } else if (snapshot.error) {
     empty = <LoadFailure error={snapshot.error} what="your orders" onRetry={() => void reload()} />;
@@ -90,6 +99,17 @@ export function OrdersScreen() {
       <View style={styles.tabs}>
         <SegmentedTabs options={tabs} value={tab} onChange={changeTab} />
       </View>
+      {tab === 'available' ? (
+        <ScrollView
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LX.gold} colors={[LX.gold]} progressBackgroundColor={LX.surfaceRaised} />
+          }
+        >
+          <AvailableWork />
+        </ScrollView>
+      ) : (
       <FlatList
         data={inTab.slice(0, limit)}
         keyExtractor={(o) => o.id}
@@ -105,15 +125,6 @@ export function OrdersScreen() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <View style={styles.header}>
-            {tab === 'new' ? (
-              <LinkRow
-                icon="inbox"
-                title="Open orders"
-                detail="Orders looking for another lawyer"
-                count={openOffers}
-                onPress={() => router.push('/offers')}
-              />
-            ) : null}
             {phase === 'ready' && snapshot.error ? <StaleNotice error={snapshot.error} /> : null}
           </View>
         }
@@ -126,6 +137,7 @@ export function OrdersScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={LX.gold} colors={[LX.gold]} progressBackgroundColor={LX.surfaceRaised} />
         }
       />
+      )}
     </Screen>
   );
 }
@@ -156,7 +168,7 @@ function OrderRow({
         {order.orderNumber} • {shortDate(order.createdAt)}
       </Text>
       <View style={styles.state}>
-        <Badge label={statusLabel(order.status)} tone={statusTone(order.status)} />
+        <Badge {...orderBadge(order)} />
         {countdown?.label ? (
           <Text style={[styles.countdown, countdown.expired && styles.expired]}>
             {countdown.expired ? countdown.label : `Accept within: ${countdown.label}`}
