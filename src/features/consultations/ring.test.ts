@@ -11,7 +11,6 @@ const call = (id = 'c1', inMs = 18_000): IncomingCall => ({
   type: 'voice',
   expiresAt: new Date(T0 + inMs).toISOString(),
   feePerMinute: 30,
-  unpaidMinutes: 5,
 });
 
 function setup() {

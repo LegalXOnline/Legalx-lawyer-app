@@ -32,6 +32,8 @@ export interface Unsent {
 
 export interface ConsultChatSnapshot {
   loaded: boolean;
+  hasOlder: boolean;
+  loadingOlder: boolean;
   lines: ChatLine[];
   outbox: Unsent[];
   phase: 'waiting' | 'live' | 'ended';
@@ -45,7 +47,7 @@ export interface ConsultChatSnapshot {
 }
 
 export interface ConsultChatApi {
-  thread: () => Promise<ConsultThread>;
+  thread: (before?: string) => Promise<ConsultThread>;
   send: (message: { content?: string; attachmentUrl?: string; attachmentName?: string; attachmentSize?: number }) => Promise<ConsultMessageRow>;
   upload: (file: UploadFile, onProgress: (fraction: number) => void) => Promise<{ path: string; name: string; size: number }>;
   end: () => Promise<EndResult>;
@@ -63,6 +65,8 @@ export function chatDelay(failures: number): number {
 export function createConsultChat(consultationId: string, api: ConsultChatApi) {
   let snapshot: ConsultChatSnapshot = {
     loaded: false,
+    hasOlder: false,
+    loadingOlder: false,
     lines: [],
     outbox: [],
     phase: 'waiting',
@@ -139,7 +143,13 @@ export function createConsultChat(consultationId: string, api: ConsultChatApi) {
       const t = await api.thread();
       const over = t.status === 'completed' || t.status === 'cancelled' || t.endedAt !== null;
       const now = api.now();
-      const lines = merge(t.messages.map((m) => toLine(m, m.sender_id === t.selfId)));
+      const page = t.messages.map((m) => toLine(m, m.sender_id === t.selfId));
+      const known = new Set(snapshot.lines.map((l) => l.id));
+      const joined = page.some((l) => known.has(l.id));
+      // A whole page of new messages leaves a gap below what was read before, so
+      // the thread starts again from this page and the rest is loaded on asking.
+      const restart = !joined && t.hasMore === true;
+      const lines = restart ? page : merge(page);
       const outbox = settle(lines);
       clock = t.startedAt && !over
         ? { at: now, elapsed: elapsedSeconds(t.startedAt, now, t.heldMinutes, t.secondsRemaining), remaining: t.secondsRemaining }
@@ -147,6 +157,7 @@ export function createConsultChat(consultationId: string, api: ConsultChatApi) {
       set({
         loaded: true,
         lines,
+        hasOlder: joined ? snapshot.hasOlder : t.hasMore === true,
         outbox,
         phase: over ? 'ended' : t.startedAt ? 'live' : 'waiting',
         outOfTime: !over && t.exhausted && t.startedAt !== null,
@@ -228,6 +239,22 @@ export function createConsultChat(consultationId: string, api: ConsultChatApi) {
     /** Reading is also how the server knows the lawyer is in the room. */
     sync,
     tick: showClock,
+    loadOlder: async (): Promise<void> => {
+      const oldest = snapshot.lines[0];
+      if (!oldest || !snapshot.hasOlder || snapshot.loadingOlder) return;
+      set({ loadingOlder: true });
+      try {
+        const t = await api.thread(oldest.id);
+        // A sync may have started the thread again meanwhile; this page is then not next to it.
+        if (snapshot.lines[0]?.id === oldest.id) {
+          set({ lines: merge(t.messages.map((m) => toLine(m, m.sender_id === t.selfId))), hasOlder: t.hasMore === true });
+        }
+      } catch (err) {
+        set({ error: { message: messageOf(err), offline: statusOf(err) === 0 } });
+      } finally {
+        set({ loadingOlder: false });
+      }
+    },
     sendText: (text: string): Promise<void> => {
       const content = text.trim();
       return content ? add(content, null) : Promise.resolve();
