@@ -32,8 +32,6 @@ export interface IncomingCall {
   type: ConsultType;
   expiresAt: string;
   feePerMinute: number | null;
-  /** Minutes at the start that do not earn the lawyer anything. */
-  unpaidMinutes: number;
 }
 
 export interface ConsultToken {
@@ -72,6 +70,8 @@ export interface ConsultMessageRow {
 
 export interface ConsultThread {
   messages: ConsultMessageRow[];
+  /** Whether there are messages before the first of these. */
+  hasMore?: boolean;
   selfId: string;
   status: string;
   startedAt: string | null;
@@ -112,8 +112,9 @@ export function endConsultation(id: string, reason?: 'peer_left'): Promise<EndRe
   return api(at(id, '/end'), { method: 'POST', body: reason ? { reason } : {} });
 }
 
-export function getConsultThread(id: string): Promise<ConsultThread> {
-  return api(at(id, '/messages'));
+/** The newest page, or the one before the message named. */
+export function getConsultThread(id: string, before?: string): Promise<ConsultThread> {
+  return api(at(id, `/messages${before ? `?before=${encodeURIComponent(before)}` : ''}`));
 }
 
 export async function sendConsultMessage(

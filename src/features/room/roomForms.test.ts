@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { Addon, Revision } from '../../services/models.ts';
+import type { Addon, FurtherRevision, Revision } from '../../services/models.ts';
 import {
-  addonLabel, checkFiling, checkQuote, checkReply, clock, createRequestIds, declineReasonError, openRevision, revisionLabel, rowsFrom,
+  addonLabel, checkFiling, checkQuote, checkReply, clock, createRequestIds, declineReasonError, furtherText, openRevision, problemError,
+  revisionLabel, rowsFrom, slotText,
 } from './roomForms.ts';
 
 let n = 0;
@@ -16,12 +17,50 @@ test('a decline needs a reason of 3 to 500 characters', () => {
   assert.ok(declineReasonError('x'.repeat(501)));
 });
 
-test('a quote is whole paise and a note', () => {
-  assert.deepEqual(checkQuote({ amount: '200', note: ' Stamp duty ' }), { ok: true, quote: { amountPaise: 20000, note: 'Stamp duty' } });
-  assert.deepEqual(checkQuote({ amount: '99.50', note: 'x' }), { ok: true, quote: { amountPaise: 9950, note: 'x' } });
-  for (const amount of ['', '0', '-5', 'abc', '1.234']) assert.equal(checkQuote({ amount, note: 'x' }).ok, false, amount);
-  assert.equal(checkQuote({ amount: '200', note: '  ' }).ok, false);
-  assert.equal(checkQuote({ amount: '200', note: 'x'.repeat(1001) }).ok, false);
+const draft = { title: 'Affidavit', amount: '200', days: '3', note: ' Stamp duty ' };
+
+test('extra work needs a name, a price, a time and details', () => {
+  assert.deepEqual(checkQuote('addon', draft, 50_000), {
+    ok: true, quote: { title: 'Affidavit', amountPaise: 20_000, turnaroundDays: 3, note: 'Stamp duty' },
+  });
+  for (const amount of ['', '0', '-5', 'abc', '1.234']) assert.equal(checkQuote('addon', { ...draft, amount }, 50_000).ok, false, amount);
+  for (const days of ['', '0', '61', '1.5']) assert.equal(checkQuote('addon', { ...draft, days }, 50_000).ok, false, days);
+  const empty = checkQuote('addon', { title: 'ab', amount: '', days: '', note: ' ' }, 50_000);
+  assert.deepEqual(Object.keys(empty.ok ? {} : empty.errors), ['title', 'amount', 'days', 'note']);
+});
+
+test("a price stops at the server's limit", () => {
+  assert.equal(checkQuote('addon', draft, 20_000).ok, true);
+  const over = checkQuote('addon', draft, 19_999);
+  assert.match(over.ok ? '' : over.errors.amount ?? '', /₹199\.99 at most/);
+});
+
+test('a further revision has no name, and its note is optional', () => {
+  assert.deepEqual(checkQuote('revision', { title: '', amount: '500', days: '2', note: '' }, 50_000), {
+    ok: true, quote: { amountPaise: 50_000, turnaroundDays: 2 },
+  });
+});
+
+test('the second box says it opens after the first', () => {
+  const slot = { slot: 2, maxPaise: 25_000, addonId: null };
+  assert.match(slotText({ ...slot, state: 'locked' }, true) ?? '', /once request 1 is used\. Up to ₹250/);
+  assert.match(slotText({ ...slot, state: 'open' }, true) ?? '', /cannot be asked for again/);
+  assert.match(slotText({ ...slot, state: 'open' }, false) ?? '', /only while you are working/);
+  assert.equal(slotText({ ...slot, state: 'used' }, true), undefined);
+});
+
+test('a further revision says whose move it is', () => {
+  const further = (quote: Partial<Addon> | null) => ({ quote }) as FurtherRevision;
+  assert.equal(furtherText(further(null)).yourMove, true);
+  assert.equal(furtherText(further({ status: 'quoted', amountPaise: 30_000 })).yourMove, false);
+  const declined = furtherText(further({ status: 'declined', amountPaise: 30_000, declineReason: 'Too much for this' }));
+  assert.equal(declined.yourMove, true);
+  assert.match(declined.text, /₹300\. Reason: Too much for this/);
+});
+
+test('a problem needs a few words', () => {
+  assert.ok(problemError('  no '));
+  assert.equal(problemError('Client is silent'), null);
 });
 
 test('the same quote keeps its request id; a changed or finished one gets a new id', () => {

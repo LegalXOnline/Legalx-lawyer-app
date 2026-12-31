@@ -13,6 +13,7 @@ import { IncomingCall } from '@features/consultations/IncomingCall';
 import { NotificationRouter } from '@features/notifications/NotificationRouter';
 import { AuthGate } from '@providers/AuthGate';
 import { Providers } from '@providers/index';
+import { UpdateGate } from '@providers/UpdateGate';
 import { LX } from '@theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,6 +23,7 @@ export default function RootLayout() {
     <Providers>
       {/* Light icons on the dark ground. */}
       <StatusBar style="light" />
+      <UpdateGate>
       <AuthGate>
         <Stack
           screenOptions={{
@@ -53,6 +55,7 @@ export default function RootLayout() {
         <NotificationRouter />
         <IncomingCall />
       </AuthGate>
+      </UpdateGate>
     </Providers>
   );
 }

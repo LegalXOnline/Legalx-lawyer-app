@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import type { Href } from 'expo-router';
 import { View } from 'react-native';
 
-import { clock, openRevision, revisionLabel } from '@features/room/roomForms';
+import { clock, furtherText, openRevision, revisionLabel } from '@features/room/roomForms';
 import type { Room } from '@services/models';
 import { Section } from '@shared/components/layout/Section';
 import { LinkRow } from '@shared/components/primitives/LinkRow';
@@ -14,6 +14,7 @@ export function RoomCard({ room }: { room: Room }) {
   const { actions, call } = room;
   const begun = room.orderStatus !== 'new';
   const revision = openRevision(room.revisions);
+  const further = room.furtherRevision && furtherText(room.furtherRevision);
   const ringing = call.call?.status === 'ringing' && !call.call.startedByMe;
 
   return (
@@ -39,8 +40,8 @@ export function RoomCard({ room }: { room: Room }) {
         <LinkRow
           icon="edit"
           title="Revisions"
-          detail={revision ? revisionLabel(revision) : 'All answered'}
-          count={revision?.status === 'open' ? 1 : 0}
+          detail={further ? further.text : revision ? revisionLabel(revision) : 'All answered'}
+          count={further?.yourMove || revision?.status === 'open' ? 1 : 0}
           onPress={go('revision')}
         />
       ) : null}
@@ -52,8 +53,8 @@ export function RoomCard({ room }: { room: Room }) {
             room.openAddons > 0
               ? `${room.openAddons} waiting for the client`
               : actions.quoteAddon
-                ? 'Quote for work outside the order'
-                : 'Quotes on this order'
+                ? 'Ask payment for work outside the order'
+                : 'Requests on this order'
           }
           onPress={go('addons')}
         />
@@ -68,6 +69,9 @@ export function RoomCard({ room }: { room: Room }) {
           detail={actions.deliver ? 'PDF, JPG or PNG, up to 15 MB' : null}
           onPress={go('deliver')}
         />
+      ) : null}
+      {actions.reportProblem ? (
+        <LinkRow icon="alert" title="Report a problem" detail="Ask LegalX to look at this order" onPress={go('report')} />
       ) : null}
       </View>
     </Section>
