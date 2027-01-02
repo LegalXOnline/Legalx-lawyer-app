@@ -18,12 +18,11 @@ test('length is shown only for finished consultations', () => {
   assert.equal(lengthText({ status: 'cancelled', durationMin: 0 }), null);
 });
 
-test('the ring promises no earnings', () => {
-  const { rate, note } = ringMoney({ feePerMinute: 30, unpaidMinutes: 5 });
+test('every minute earns, whatever the client pays with', () => {
+  const { rate, note } = ringMoney({ feePerMinute: 30 });
   assert.equal(rate, '₹30 per minute');
-  assert.match(note, /first 5 minutes do not earn/);
-  assert.match(note, /free credit does not earn/);
-  assert.equal(ringMoney({ feePerMinute: null, unpaidMinutes: 0 }).rate, null);
+  assert.match(note, /from the first minute/);
+  assert.equal(ringMoney({ feePerMinute: null }).rate, null);
 });
 
 test('words for times and unknown values', () => {

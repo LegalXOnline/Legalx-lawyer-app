@@ -89,7 +89,7 @@ export async function getAddons(orderId: string): Promise<Addon[]> {
 
 export async function quoteAddon(
   orderId: string,
-  quote: { amountPaise: number; note: string; clientRequestId: string },
+  quote: { title?: string; amountPaise: number; note?: string; turnaroundDays: number; clientRequestId: string },
 ): Promise<Addon> {
   return (await api<{ addon: Addon }>(at(orderId, '/addons'), { method: 'POST', body: quote })).addon;
 }
@@ -133,4 +133,23 @@ export function replyToRevision(
   answer: { reply: string; documentCorrect: boolean },
 ): Promise<{ orderStatus: string; revision: Revision }> {
   return api(at(orderId, '/revision-reply'), { method: 'POST', body: answer });
+}
+
+/**
+ * The answer to a revision past the free ones. A price can be named once; after
+ * the client turns it down, what is left is to do it free or to refuse.
+ */
+export function chooseRevision(
+  orderId: string,
+  answer:
+    | { choice: 'free' }
+    | { choice: 'refuse'; note?: string }
+    | { choice: 'quote'; amountPaise: number; note?: string; turnaroundDays: number; clientRequestId: string },
+): Promise<{ orderStatus: string }> {
+  return api(at(orderId, '/revision-choice'), { method: 'POST', body: answer });
+}
+
+/** Asks an admin to look at the order. */
+export function reportProblem(orderId: string, reason: string): Promise<unknown> {
+  return api(at(orderId, '/report-problem'), { method: 'POST', body: { reason } });
 }
