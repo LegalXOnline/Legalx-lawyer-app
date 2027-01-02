@@ -85,5 +85,14 @@ payouts, bank/tax/profile settings, push setup (`docs/PUSH_SETUP.md`), and one
 design pass over every screen. Bank details live in screen memory only: never
 store, log or cache them. A screen's main action goes in `Screen`'s `footer`.
 
+**P4 done (branch `fix/P4-cleanup`):** paid extra work is two boxes an order (up to
+75%, then up to 50% of the order price; the caps come from the server), single use
+unless withdrawn before an answer; asking for documents in the chat stays free. Two
+revisions are free; past them the lawyer does it free, names a price once (up to the
+order price) or, once that is declined, refuses. Either side can report a problem.
+Every consultation minute earns, whatever the client pays with. `UpdateGate` asks
+`GET /api/app/version?app=lawyer` at launch and stops a build that is too old: raise
+`version` in `app.json` with every release. Both chats load older messages on a button.
+
 **Not yet built:** native onboarding (web only). Calls, video and push still need
 a check on a real phone. See `docs/PWA_PARITY.md`.

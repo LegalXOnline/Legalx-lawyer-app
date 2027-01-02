@@ -10,7 +10,7 @@ import { getAccessToken, refreshAccessToken } from './supabase';
  * 401, timeout, error mapping) live in ./http.ts.
  */
 
-const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'https://legalx-backend-gl4b.onrender.com';
+const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'https://api.legalxonline.com';
 
 export { ApiError } from './http';
 

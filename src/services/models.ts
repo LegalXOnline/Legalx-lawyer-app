@@ -101,7 +101,8 @@ export interface Deliverable {
 
 export interface Revision {
   id: string;
-  status: 'open' | 'replied' | 'in_review' | 'resolved';
+  /** `extra_requested`: past the free ones, waiting for a choice or for the client's yes. */
+  status: 'open' | 'extra_requested' | 'replied' | 'in_review' | 'resolved';
   orderedByAdmin: boolean;
   note: string | null;
   reply: string | null;
@@ -109,7 +110,9 @@ export interface Revision {
   repliedAt: string | null;
   reviewNote: string | null;
   reviewRequestedAt: string | null;
-  outcome: 'redelivered' | 'superseded' | 'approved' | 'free_revision' | 'refund' | 'closed' | null;
+  /** How one past the free revisions was taken on. */
+  agreedAs: 'free' | 'paid' | null;
+  outcome: 'redelivered' | 'superseded' | 'approved' | 'free_revision' | 'refund' | 'closed' | 'refused' | null;
   decisionNote: string | null;
   resolvedAt: string | null;
   createdAt: string;
@@ -148,7 +151,28 @@ export interface RoomActions {
   deliver: boolean;
   quoteAddon: boolean;
   replyToRevision: boolean;
+  reviseFree: boolean;
+  quoteRevision: boolean;
+  refuseRevision: boolean;
+  reportProblem: boolean;
   editFilingDetails: boolean;
+}
+
+/** One of the two boxes for paid extra work. */
+export interface AddonSlot {
+  slot: number;
+  maxPaise: number;
+  /** `locked` until the one before it is used. */
+  state: 'open' | 'locked' | 'used';
+  addonId: string | null;
+}
+
+/** A revision asked for after the free ones were used. */
+export interface FurtherRevision {
+  id: string;
+  note: string | null;
+  maxPaise: number;
+  quote: Addon | null;
 }
 
 export interface Room {
@@ -161,8 +185,11 @@ export interface Room {
   chat: { lastReadSeq: number; otherLastReadSeq: number; unread: number };
   call: CallState & { available: boolean };
   openAddons: number;
+  addonSlots: AddonSlot[];
   revisionsUsed: number;
   maxRevisions: number;
+  freeRevisionsLeft: number;
+  furtherRevision: FurtherRevision | null;
   revisions: Revision[];
   actions: RoomActions;
 }
@@ -207,8 +234,12 @@ export interface ClientFile {
 
 export interface Addon {
   id: string;
+  kind: 'addon' | 'revision';
+  title: string | null;
+  turnaroundDays: number | null;
   amountPaise: number;
-  note: string;
+  note: string | null;
+  declineReason: string | null;
   status: 'quoted' | 'paid' | 'declined' | 'cancelled';
   payMethod: string | null;
   returnedPaise: number | null;

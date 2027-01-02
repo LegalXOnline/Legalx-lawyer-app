@@ -1,6 +1,7 @@
 /** Pure rules for the room's forms. Limits here only save a round trip. */
-import type { Addon, FilingValue, Revision } from '../../services/models';
-import { parseRupeesToPaise } from '../services/offeringLogic.ts';
+import type { Addon, AddonSlot, FilingValue, FurtherRevision, Revision } from '../../services/models';
+import { formatPaise } from '../../shared/format.ts';
+import { parseDays, parseRupeesToPaise } from '../services/offeringLogic.ts';
 
 // ─── Decline ────────────────────────────────────────────────────────────────
 
@@ -10,25 +11,55 @@ export function declineReasonError(reason: string): string | null {
   return length > 500 ? 'Keep the reason under 500 characters.' : null;
 }
 
-// ─── Add-on quote ───────────────────────────────────────────────────────────
+// ─── Problem report ─────────────────────────────────────────────────────────
+
+export function problemError(reason: string): string | null {
+  return reason.trim().length < 5 ? 'Describe the problem in a few words.' : null;
+}
+
+// ─── Prices: extra work and further revisions ───────────────────────────────
 
 export interface QuoteDraft {
+  title: string;
   amount: string;
+  days: string;
   note: string;
 }
 
-export type QuoteCheck =
-  | { ok: true; quote: { amountPaise: number; note: string } }
-  | { ok: false; errors: { amount?: string; note?: string } };
+export interface Quote {
+  title?: string;
+  amountPaise: number;
+  turnaroundDays: number;
+  note?: string;
+}
 
-export function checkQuote(draft: QuoteDraft): QuoteCheck {
-  const errors: { amount?: string; note?: string } = {};
-  const amountPaise = parseRupeesToPaise(draft.amount);
+export type QuoteErrors = Partial<Record<keyof QuoteDraft, string>>;
+export type QuoteCheck = { ok: true; quote: Quote } | { ok: false; errors: QuoteErrors };
+
+/** `maxPaise` is the server's. A revision has no name of its own, and may go without a note. */
+export function checkQuote(kind: 'addon' | 'revision', draft: QuoteDraft, maxPaise: number): QuoteCheck {
+  const errors: QuoteErrors = {};
+  const addon = kind === 'addon';
+  const title = draft.title.trim();
   const note = draft.note.trim();
-  if (!amountPaise) errors.amount = 'Enter the amount in rupees, for example 200.';
-  if (!note) errors.note = 'Say what the extra work is.';
-  else if (note.length > 1000) errors.note = 'Keep the note under 1000 characters.';
-  return amountPaise && !errors.note ? { ok: true, quote: { amountPaise, note } } : { ok: false, errors };
+  const amountPaise = parseRupeesToPaise(draft.amount);
+  const turnaroundDays = parseDays(draft.days);
+  if (addon && (title.length < 3 || title.length > 80)) errors.title = 'Name the work in 3 to 80 characters.';
+  if (!amountPaise) errors.amount = 'Enter the price in rupees, for example 200.';
+  else if (amountPaise > maxPaise) errors.amount = `This can be ${formatPaise(maxPaise)} at most.`;
+  if (!turnaroundDays || turnaroundDays > 60) errors.days = 'Enter 1 to 60 days.';
+  if (addon && !note) errors.note = 'Say what the extra work is.';
+  else if (note.length > 1000) errors.note = 'Keep this under 1000 characters.';
+  if (!amountPaise || !turnaroundDays || Object.keys(errors).length > 0) return { ok: false, errors };
+  return { ok: true, quote: { ...(addon ? { title } : {}), amountPaise, turnaroundDays, ...(note ? { note } : {}) } };
+}
+
+/** What one of the two boxes says above its form or its request. */
+export function slotText(slot: AddonSlot, canQuote: boolean): string | undefined {
+  if (slot.state === 'used') return undefined;
+  if (slot.state === 'locked') return `Opens once request ${slot.slot - 1} is used. Up to ${formatPaise(slot.maxPaise)}.`;
+  if (!canQuote) return 'A request can be sent only while you are working on the order.';
+  return `Up to ${formatPaise(slot.maxPaise)}. The client accepts or declines, and either way this box is used up. The same work cannot be asked for again.`;
 }
 
 /**
@@ -72,13 +103,28 @@ const OUTCOME: Record<string, string> = {
   free_revision: 'LegalX asked for another revision',
   refund: 'Client refunded',
   closed: 'Closed',
+  refused: 'You refused it',
 };
 
 export function revisionLabel(r: Revision): string {
+  if (r.status === 'extra_requested') return 'Past the free revisions';
   if (r.status === 'open') return r.orderedByAdmin ? 'Ordered by LegalX' : 'Needs your answer';
   if (r.status === 'replied') return r.documentCorrect ? 'You said the document is correct' : 'You replied';
   if (r.status === 'in_review') return 'LegalX is reviewing';
   return (r.outcome && OUTCOME[r.outcome]) || 'Resolved';
+}
+
+/** Whose move it is on a revision past the free ones. */
+export function furtherText(further: FurtherRevision): { text: string; yourMove: boolean } {
+  const { quote } = further;
+  if (quote?.status === 'quoted') {
+    return { text: `You asked ${formatPaise(quote.amountPaise)}. Waiting for the client to accept or decline.`, yourMove: false };
+  }
+  if (quote?.status === 'declined') {
+    const reason = quote.declineReason ? ` Reason: ${quote.declineReason}` : '';
+    return { text: `The client declined ${formatPaise(quote.amountPaise)}.${reason}`, yourMove: true };
+  }
+  return { text: 'The free revisions are used. This one is your choice.', yourMove: true };
 }
 
 export interface ReplyDraft {

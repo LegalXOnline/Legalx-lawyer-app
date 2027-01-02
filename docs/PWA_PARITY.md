@@ -13,7 +13,7 @@ reusing `android-ios`'s `services/` + Agora call-service. Same backend, same
 endpoints — the backend accepts the Supabase JWT as `Bearer` on the same routes
 the web PWA reaches with cookies (see `android-ios/src/services/api.ts`).
 
-**ONE backend:** `https://legalx-backend-gl4b.onrender.com`. No new endpoints are
+**ONE backend:** `https://api.legalxonline.com`. No new endpoints are
 needed for parity except where §3 lists a gap.
 
 ---
@@ -86,11 +86,13 @@ inside one order follows `legalX-backend/docs/API_ORDER_ROOM.md`.
 | Chat, files, read state | `GET/POST …/messages`, `…/messages/read`, `…/attachment` | **Done.** 5 s polling with 10/20/40 s back-off, older pages, resend with the same `clientMessageId`, upload progress, masking warning. |
 | Client files | `GET …/files` | **Done.** Files the client sent in the chat; links fetched fresh on tap. |
 | Voice call | `POST …/call/token`, `GET …/call`, `POST …/call/:callId/end` | **Built, needs a real phone.** Start, answer, decline, countdown to the free limit, token renewal a minute early (also from Agora's own events in the background). |
-| Add-on quote | `GET/POST …/addons`, `…/withdraw` | **Done.** The minimum is the server's, shown from its refusal. |
+| Paid extra work | `GET/POST …/addons`, `…/withdraw` | **Done.** Two boxes (P4): name, price, days, details. Caps come from the room, the minimum from the server's refusal. |
 | Filing details | `GET/PUT …/filing-details` | **Done.** Free-form name and value rows: the contract fixes no field list. Read only when opened. |
 | Deliver the document | `POST …/deliver` | **Done.** PDF/JPG/PNG up to 15 MB, progress, retry. After a lost answer the order's status is checked first, so a file is never delivered twice. |
 | Delivered files | `GET …/deliverables` | **Done.** On the deliver screen. |
 | Revision reply | `POST …/revision-reply` | **Done.** "The document is correct" or "still working on it", chosen deliberately; an admin-ordered revision only offers delivery. |
+| Further revision, past the free ones | `POST …/revision-choice` | **Done** (P4). Free, a price once, or refuse, as `actions` allows. |
+| Report a problem | `POST …/report-problem` | **Done** (P4). |
 | Timeline | `GET /api/orders/:id` → `timeline` | **Done.** |
 
 **Gaps found against the API (backend not changed):**
@@ -172,10 +174,6 @@ PWA: `components/consultation/{ChatRoom,VideoRoom,IncomingCallListener}.tsx`
 
 **Gaps found against the API (backend not changed):**
 
-- `GET …/messages` returns the **oldest 500** messages, so a longer chat would not
-  show its newest ones.
-- The ring says the first 5 minutes do not earn. How a client's free credit is
-  split is not in the payload, so the app does not try to say more.
 - `fee` on a listed consultation is the charge when there was one, else the rate
   per minute. The app words the two differently.
 

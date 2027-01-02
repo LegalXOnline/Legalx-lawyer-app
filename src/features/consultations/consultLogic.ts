@@ -49,16 +49,11 @@ export function lengthText(c: Pick<PortalConsultation, 'status' | 'durationMin'>
   return c.durationMin < 1 ? 'Under a minute' : `${c.durationMin} min`;
 }
 
-/**
- * What the ring says about money. The first minutes are unpaid, and time the
- * client pays for with LegalX's free credit does not earn either; which kind it
- * is gets decided when the call is billed, so nothing is promised here.
- */
-export function ringMoney(call: Pick<IncomingCall, 'feePerMinute' | 'unpaidMinutes'>): { rate: string | null; note: string } {
-  const free = call.unpaidMinutes > 0 ? `The first ${call.unpaidMinutes} minutes do not earn. ` : '';
+/** What the ring says about money. LegalX covers any credit it gave the client. */
+export function ringMoney(call: Pick<IncomingCall, 'feePerMinute'>): { rate: string | null; note: string } {
   return {
     rate: call.feePerMinute ? `${rupees(call.feePerMinute)} per minute` : null,
-    note: `${free}Time paid with free credit does not earn either.`,
+    note: 'You earn from the first minute, however the client pays.',
   };
 }
 

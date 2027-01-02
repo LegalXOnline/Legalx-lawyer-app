@@ -21,6 +21,7 @@ function setup() {
     loseAnswer: false,
     sent: 0,
     uploads: 0,
+    pageSize: 500,
     row(content: string | null, sender = 'client', consultation = 'c1', path: string | null = null): ConsultMessageRow {
       id += 1;
       const m = {
@@ -33,9 +34,11 @@ function setup() {
   };
   let local = 0;
   const chat = createConsultChat('c1', {
-    thread: async () => {
+    thread: async (before) => {
       if (s.threadError) throw s.threadError;
-      return { messages: [...rows], selfId: 'me', graceSecondsRemaining: 0, ...s.thread } as ConsultThread;
+      const until = before ? rows.findIndex((r) => r.id === before) : rows.length;
+      const from = Math.max(0, until - s.pageSize);
+      return { messages: rows.slice(from, until), hasMore: from > 0, selfId: 'me', graceSecondsRemaining: 0, ...s.thread } as ConsultThread;
     },
     send: async (m) => {
       s.sent += 1;
@@ -183,4 +186,35 @@ test('a chat that belongs to someone else says so', async () => {
   s.threadError = fail(403);
   assert.equal(await chat.sync(), false);
   assert.equal(view().lost, true);
+});
+
+test('older messages load a page at a time, and a later read does not forget them', async () => {
+  const { s, chat, view } = setup();
+  for (let i = 1; i <= 5; i++) s.row(String(i));
+  s.pageSize = 2;
+  const bodies = () => view().lines.map((l) => l.body).join('');
+  await chat.sync();
+  assert.equal(bodies(), '45');
+  assert.equal(view().hasOlder, true);
+  await chat.loadOlder();
+  await chat.loadOlder();
+  assert.equal(bodies(), '12345');
+  assert.equal(view().hasOlder, false);
+  s.row('6');
+  await chat.sync();
+  assert.equal(bodies(), '123456');
+  assert.equal(view().hasOlder, false);
+});
+
+test('more than a page of new messages leaves no silent gap', async () => {
+  const { s, chat, view } = setup();
+  s.pageSize = 2;
+  s.row('1');
+  await chat.sync();
+  for (const n of ['2', '3', '4']) s.row(n);
+  await chat.sync();
+  assert.deepEqual(view().lines.map((l) => l.body), ['3', '4']);
+  assert.equal(view().hasOlder, true);
+  await chat.loadOlder();
+  assert.deepEqual(view().lines.map((l) => l.body), ['1', '2', '3', '4']);
 });

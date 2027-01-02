@@ -17,6 +17,7 @@ import {
 import { setOpenConsultation } from '@services/push.service';
 import { Bubble, PendingBubble } from '@shared/components/chat/Bubble';
 import { Composer } from '@shared/components/chat/Composer';
+import { LoadOlder } from '@shared/components/chat/LoadOlder';
 import { EmptyState } from '@shared/components/feedback/EmptyState';
 import { ErrorState } from '@shared/components/feedback/ErrorState';
 import { LoadingIndicator } from '@shared/components/feedback/LoadingIndicator';
@@ -48,7 +49,7 @@ export function ConsultChatRoom({ id, onBack }: { id: string; onBack: () => void
   const keyboard = useKeyboardHeight();
   const [chat] = useState(() =>
     createConsultChat(id, {
-      thread: () => getConsultThread(id),
+      thread: (before) => getConsultThread(id, before),
       send: (m) => sendConsultMessage(id, m),
       upload: (file, onProgress) => uploadChatAttachment(id, file, onProgress),
       end: () => endConsultation(id),
@@ -176,6 +177,7 @@ export function ConsultChatRoom({ id, onBack }: { id: string; onBack: () => void
             keyExtractor={(r) => r.key}
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
+            ListFooterComponent={view.hasOlder ? <LoadOlder loading={view.loadingOlder} onPress={() => void chat.loadOlder()} /> : null}
             renderItem={({ item }) =>
               'line' in item ? (
                 <View style={styles.row}>
