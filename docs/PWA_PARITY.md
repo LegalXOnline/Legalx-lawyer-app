@@ -13,7 +13,7 @@ reusing `android-ios`'s `services/` + Agora call-service. Same backend, same
 endpoints — the backend accepts the Supabase JWT as `Bearer` on the same routes
 the web PWA reaches with cookies (see `android-ios/src/services/api.ts`).
 
-**ONE backend:** `https://legalx-backend-ngj4.onrender.com`. No new endpoints are
+**ONE backend:** `https://api.legalxonline.com`. No new endpoints are
 needed for parity except where §3 lists a gap.
 
 ---
